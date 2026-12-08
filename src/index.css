@@ -968,51 +968,418 @@ body .appointment-avatar {
 body .appointment-avatar.doctor-avatar { background: #1e40af; }
 
 /* =====================================================================
+   MOBILE TOP BAR & SLIDE-OUT DRAWER SHELL (ALL PORTALS EXCEPT PHARMACIST)
+   ===================================================================== */
+.hms-mobile-topbar {
+    display: none;
+}
+
+.hms-mobile-backdrop {
+    display: none;
+}
+
+@media (max-width: 900px) {
+    .hms-mobile-topbar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 56px;
+        z-index: 1100;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 14px;
+        background: rgba(255, 255, 255, 0.94);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border-bottom: 1px solid var(--hms-border);
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    .hms-mobile-topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .hms-mobile-menu-btn {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        border: 1px solid var(--hms-border);
+        border-radius: 10px;
+        background: #f8fafc;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .hms-mobile-menu-btn:hover,
+    .hms-mobile-menu-btn:active {
+        background: #e2e8f0;
+    }
+
+    .hms-hamburger {
+        width: 18px;
+        height: 13px;
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+    }
+
+    .hms-hamburger span {
+        display: block;
+        width: 100%;
+        height: 2px;
+        border-radius: 999px;
+        background: #0f172a;
+        transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+
+    .hms-hamburger.is-open span:nth-child(1) {
+        transform: translateY(5.5px) rotate(45deg);
+    }
+
+    .hms-hamburger.is-open span:nth-child(2) {
+        opacity: 0;
+    }
+
+    .hms-hamburger.is-open span:nth-child(3) {
+        transform: translateY(-5.5px) rotate(-45deg);
+    }
+
+    .hms-mobile-brand {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+    }
+
+    .hms-mobile-brand-mark {
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        background: var(--hms-grad);
+        color: #ffffff;
+        font-weight: 800;
+        font-size: 18px;
+        line-height: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 3px 10px rgba(15, 118, 110, 0.24);
+        flex-shrink: 0;
+    }
+
+    .hms-mobile-brand-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .hms-mobile-brand-text strong {
+        font-size: 14px;
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        color: var(--hms-text);
+    }
+
+    .hms-mobile-brand-text span {
+        font-size: 11px;
+        color: var(--hms-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .hms-mobile-user-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 4px 10px 4px 4px;
+        border-radius: 999px;
+        background: #f1f5f9;
+        border: 1px solid var(--hms-border);
+        max-width: 128px;
+        flex-shrink: 0;
+    }
+
+    .hms-mobile-user-avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: var(--hms-grad);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+
+    .hms-mobile-user-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--hms-text);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .hms-mobile-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        z-index: 1190;
+        background: rgba(15, 23, 42, 0.45);
+        backdrop-filter: blur(2px);
+        -webkit-backdrop-filter: blur(2px);
+    }
+
+    /* Slide-out Drawer Behavior for Sidebars */
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: min(276px, 82vw) !important;
+        min-width: 0 !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        min-height: 100dvh !important;
+        padding: 18px 14px calc(24px + env(safe-area-inset-bottom)) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        z-index: 1200 !important;
+        background: #ffffff !important;
+        border-top: none !important;
+        border-right: 1px solid var(--hms-border) !important;
+        transform: translateX(-108%) !important;
+        transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+        box-shadow: none !important;
+        box-sizing: border-box !important;
+    }
+
+    body.hms-mobile-shell.hms-drawer-open :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) {
+        transform: translateX(0) !important;
+        box-shadow: 18px 0 44px rgba(15, 23, 42, 0.24) !important;
+    }
+
+    /* Restore full brand + nav rows inside drawer regardless of role CSS */
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is(.admin-logo, .doctor-logo, .nurse-logo, .patient-logo, .receptionist-logo, .lab-logo, .bed-logo, .sidebar-brand, .hms-sidebar-logo) {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 12px !important;
+        padding: 4px 6px 16px !important;
+        margin-bottom: 10px !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is(.admin-logo, .doctor-logo) > div:last-child {
+        display: block !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is([class$="-nav"]:not(.pharmacist-nav), [class$="-menu"]:not(.pharmacist-menu), .sidebar-menu) {
+        display: flex !important;
+        flex-direction: column !important;
+        flex: 1 1 auto !important;
+        gap: 4px !important;
+        padding: 4px 0 12px !important;
+        max-height: none !important;
+        overflow: visible !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is([class$="-nav"]:not(.pharmacist-nav) button, [class$="-nav-item"]:not(.pharmacist-nav-item), [class$="-menu-item"]:not(.pharmacist-menu-item), .sidebar-item) {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        width: 100% !important;
+        min-height: 44px !important;
+        margin: 0 !important;
+        padding: 10px 12px !important;
+        gap: 11px !important;
+        font-size: 14px !important;
+        text-align: left !important;
+        white-space: nowrap !important;
+        box-sizing: border-box !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is([class$="-menu-item"]:not(.pharmacist-menu-item) span, .sidebar-item span) {
+        width: 22px !important;
+        font-size: 16px !important;
+        line-height: 1 !important;
+        text-align: center !important;
+        flex-shrink: 0 !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is([class$="-sidebar-bottom"]:not(.pharmacist-sidebar-bottom), .sidebar-bottom) {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+        margin-top: auto !important;
+        padding: 14px 0 0 !important;
+        border-left: none !important;
+        border-top: 1px solid var(--hms-border) !important;
+        width: 100% !important;
+    }
+
+    body.hms-mobile-shell :is([class$="-sidebar"]:not(.pharmacist-sidebar), .common-sidebar) :is([class$="-logout"]:not(.pharmacist-logout), .logout-item, .sidebar-logout, .bed-nav-item.logout, .lab-nav-item.logout) {
+        width: 100% !important;
+        min-height: 42px !important;
+        margin: 0 !important;
+        padding: 10px 14px !important;
+        font-size: 14px !important;
+        justify-content: center !important;
+    }
+
+    /* Full-width Main Content Canvas */
+    body.hms-mobile-shell :is(.admin-layout, .doctor-layout, .nurse-page, .patient-page, .receptionist-page, .lab-layout, .bed-layout, .app-layout) {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: hidden !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-main, .doctor-main, .nurse-main, .patient-main, .receptionist-main, .lab-main, .bed-main, .bed-main-content, .app-main),
+    body.hms-mobile-shell .receptionist-page .receptionist-main {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+        padding: 70px 14px 28px !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Prevent double outer gutters when subpages wrap *-page inside *-main */
+    body.hms-mobile-shell :is(.admin-main > .admin-page, .doctor-main .doctor-page, .bed-main-content .bed-page, .lab-main .lab-page, .page-content) {
+        padding: 0 !important;
+    }
+
+    body.hms-mobile-shell .doctor-content {
+        padding-bottom: 12px !important;
+    }
+
+    /* Normalize margins & padding on mobile headers, hero banners, KPI matrices, and sections */
+    body.hms-mobile-shell :is(.admin-header, .doctor-header, .bed-header, .lab-header, .nurse-header, .patient-header, .receptionist-header) {
+        height: auto !important;
+        min-height: 0 !important;
+        padding: 14px 16px !important;
+        margin: 0 0 14px 0 !important;
+        border-radius: 14px !important;
+        border: 1px solid var(--hms-border) !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 10px !important;
+        box-sizing: border-box !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-header, .doctor-header, .bed-header, .lab-header) :is(.admin-user, .doctor-user, .bed-user, .lab-user) {
+        display: none !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-welcome, .doctor-welcome, .nurse-welcome, .patient-welcome, .reception-welcome, .lab-welcome-card, .bed-welcome-card) {
+        margin: 0 0 14px 0 !important;
+        padding: 18px 16px !important;
+        border-radius: 16px !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-welcome, .doctor-welcome, .nurse-welcome, .patient-welcome, .reception-welcome, .lab-welcome-card, .bed-welcome-card) :is(h1, h2) {
+        font-size: 20px !important;
+        line-height: 1.25 !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-section, .doctor-section, .nurse-section, .patient-section, .receptionist-section, .lab-section, .bed-section) {
+        margin: 0 0 16px 0 !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    /* Responsive 2-column compact KPI strip on phones */
+    body.hms-mobile-shell :is(.admin-stats, .doctor-stats, .patient-stats, .lab-stats, .bed-stats, .bed-stats-grid, .patient-stats-grid, .nurse-stats, .ward-stats, .billing-summary, .overview-grid, .beds-overview-grid, .receptionist-main .reception-stats) {
+        margin: 0 0 14px 0 !important;
+        padding: 0 !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-stat-card, .doctor-stat-card, .patient-stat-card, .lab-stat-card, .bed-stat-card, .nurse-stat-card, .reception-stat-card, .stat-card, .billing-summary-card, .overview-card, .beds-overview-card) {
+        padding: 14px 12px !important;
+        gap: 10px !important;
+        min-width: 0 !important;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+    }
+
+    body.hms-mobile-shell :is(.admin-stat-card, .doctor-stat-card, .patient-stat-card, .lab-stat-card, .bed-stat-card, .nurse-stat-card, .reception-stat-card) :is(h2, strong) {
+        font-size: 20px !important;
+    }
+
+    /* Tables scroll smoothly inside cards instead of breaking phone width */
+    body.hms-mobile-shell :is(.admin-table-card, .doctor-table-card, .receptionist-table-wrapper, .doctor-table-wrapper, .admin-table-wrapper, .patient-table-wrapper, .nurse-table-wrapper, .lab-table-wrapper, .bed-table-wrapper, .table-container) {
+        max-width: 100% !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* Stop iOS Safari zooming inputs + keep buttons easy to tap */
+    body.hms-mobile-shell :is(input, select, textarea) {
+        font-size: 16px !important;
+    }
+
+    body.hms-mobile-shell :is(.modal-card, .bill-detail-modal) {
+        width: calc(100vw - 24px) !important;
+        max-height: 88dvh !important;
+        padding: 18px 16px !important;
+        border-radius: 16px !important;
+    }
+}
+
+/* =====================================================================
    RESPONSIVE MATRICES
    ===================================================================== */
 @media (max-width: 1120px) {
-    body .admin-stats,
-    body .patient-stats,
-    body .doctor-stats,
-    body .lab-stats,
-    body .bed-stats,
-    body .receptionist-main .reception-stats,
-    body .lab-action-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    }
-
     body .receptionist-main .reception-quick-grid,
     body .doctor-quick-grid,
     body .patient-action-grid,
     body .admin-section .quick-actions,
-    body .bed-action-grid {
+    body .bed-action-grid,
+    body .lab-action-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     }
 }
 
 @media (max-width: 680px) {
-    body .admin-stats {
-        margin: 0 16px !important;
-    }
-
-    body .admin-stats,
-    body .patient-stats,
-    body .doctor-stats,
-    body .lab-stats,
-    body .bed-stats,
-    body .bed-stats-grid,
-    body .patient-stats-grid,
-    body .nurse-stats,
-    body .nurse-action-grid,
-    body .lab-action-grid,
-    body .receptionist-main .reception-stats,
     body .receptionist-main .reception-quick-grid,
     body .doctor-quick-grid,
     body .patient-action-grid,
+    body .nurse-action-grid,
     body .admin-section .quick-actions,
     body .admin-section .responsibility-grid,
     body .bed-action-grid,
+    body .lab-action-grid,
     body [class$="-form-grid"] {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 360px) {
+    body.hms-mobile-shell :is(.admin-stats, .doctor-stats, .patient-stats, .lab-stats, .bed-stats, .bed-stats-grid, .patient-stats-grid, .nurse-stats, .receptionist-main .reception-stats) {
         grid-template-columns: 1fr !important;
     }
 }

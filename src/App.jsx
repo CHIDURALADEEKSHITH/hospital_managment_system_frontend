@@ -1,6 +1,7 @@
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./common/ProtectedRoute";
+import MobileNavShell from "./common/MobileNavShell";
 
 /* =========================
    AUTH
@@ -169,7 +170,8 @@ function App() {
 
 
     return (
-
+        <>
+        <MobileNavShell />
         <Routes>
 
             {/* =================================================
@@ -1011,6 +1013,7 @@ function App() {
             />
 
         </Routes>
+        </>
     );
 }
 

@@ -642,18 +642,32 @@ body .auth-button:hover:not(:disabled) {
 @media (max-width: 700px) {
     .auth-page,
     body .auth-page {
-        padding: 24px 14px;
+        padding: 18px 14px 28px;
+        align-items: flex-start;
+    }
+
+    .auth-shell {
+        gap: 14px;
+    }
+
+    .auth-showcase-title {
+        font-size: 24px;
+        margin-bottom: 6px;
+    }
+
+    .auth-showcase-sub {
+        font-size: 13.5px;
     }
 
     .auth-card,
     body .auth-card {
-        padding: 28px 20px;
+        padding: 24px 18px;
         border-radius: 18px;
     }
 
     .auth-card h1,
     body .auth-card h1 {
-        font-size: 22px;
+        font-size: 21px;
     }
 
     .register-card form {
