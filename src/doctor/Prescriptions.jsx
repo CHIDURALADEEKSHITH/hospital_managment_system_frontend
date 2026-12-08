@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./doctor.css";
 
 const Prescriptions = () => {
@@ -15,6 +15,7 @@ const Prescriptions = () => {
 
     const [prescriptions, setPrescriptions] = useState([]);
     const [appointments, setAppointments] = useState([]);
+    const [consultationStatus, setConsultationStatus] = useState("idle");
 
     const [appointmentsLoading, setAppointmentsLoading] = useState(
         Boolean(patientId)
@@ -50,9 +51,24 @@ const Prescriptions = () => {
 
         if (patientId && appointmentId) {
             loadPrescriptions();
+            checkConsultation();
+        } else {
+            setConsultationStatus("idle");
         }
 
     }, [patientId, appointmentId, user?.userId]);
+
+    const checkConsultation = async () => {
+        try {
+            setConsultationStatus("loading");
+            const res = await api.get(
+                `/doctor/consultation/appointment/${appointmentId}`
+            );
+            setConsultationStatus(res.data?.id ? "found" : "missing");
+        } catch {
+            setConsultationStatus("missing");
+        }
+    };
 
 
     // =====================================================
@@ -84,8 +100,7 @@ const Prescriptions = () => {
             );
 
             setAppointmentsError(
-                err.response?.data ||
-                "Unable to load patients."
+                getErrorMessage(err, "Unable to load patients.")
             );
 
         } finally {
@@ -531,9 +546,7 @@ const Prescriptions = () => {
             );
 
             setError(
-                err.response?.data ||
-                err.message ||
-                "Unable to save prescription."
+                getErrorMessage(err, "Unable to save prescription.")
             );
 
         } finally {
@@ -576,13 +589,13 @@ const Prescriptions = () => {
                     className="doctor-back-button"
                     onClick={() =>
                         navigate(
-                            patientId
-                                ? `/doctor/patient/${patientId}`
+                            patientId && appointmentId
+                                ? `/doctor/patient/${patientId}/${appointmentId}`
                                 : "/doctor"
                         )
                     }
                 >
-                    {patientId
+                    {patientId && appointmentId
                         ? "← Patient Details"
                         : "← Dashboard"}
                 </button>
@@ -628,9 +641,55 @@ const Prescriptions = () => {
                             </small>
                         )}
 
+                        {patientId && patientAppointments.length > 0 && (
+                            <div style={{ marginTop: "8px" }}>
+                                <select
+                                    value={appointmentId || ""}
+                                    onChange={(e) => {
+                                        if (e.target.value) {
+                                            navigate(`/doctor/prescriptions/${patientId}/${e.target.value}`);
+                                        }
+                                    }}
+                                    style={{ padding: "6px 10px", borderRadius: "6px", border: "1px solid #d5e0e5" }}
+                                >
+                                    {patientAppointments.map((appt) => (
+                                        <option key={appt.id} value={appt.id}>
+                                            Appt #{appt.id} — {appt.appointmentDate} {appt.appointmentTime} ({appt.status})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
                     </div>
 
                 </div>
+
+                {patientId && appointmentId && consultationStatus === "missing" && (
+                    <div
+                        className="doctor-error"
+                        style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "12px",
+                            flexWrap: "wrap"
+                        }}
+                    >
+                        <span>
+                            No consultation exists for Appointment #{appointmentId} yet. Complete the clinical consultation before prescribing medicines.
+                        </span>
+                        <button
+                            type="button"
+                            className="doctor-primary-button"
+                            onClick={() =>
+                                navigate(`/doctor/consultation/${patientId}/${appointmentId}`)
+                            }
+                        >
+                            🩺 Complete Consultation
+                        </button>
+                    </div>
+                )}
 
 
                 {/* =====================================================

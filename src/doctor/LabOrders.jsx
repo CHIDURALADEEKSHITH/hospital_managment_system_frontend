@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./doctor.css";
 
 const LabOrders = () => {
 
     const navigate = useNavigate();
-    const { patientId: routePatientId } = useParams();
+    const { patientId: routePatientId, appointmentId: routeAppointmentId } = useParams();
     const { user } = useAuth();
 
     // Patient ID entered by doctor
@@ -16,8 +16,10 @@ const LabOrders = () => {
     );
 
     const [patient, setPatient] = useState(null);
+    const [doctorAppointments, setDoctorAppointments] = useState([]);
     const [appointments, setAppointments] = useState([]);
     const [selectedAppointment, setSelectedAppointment] = useState(null);
+    const [patientLabTests, setPatientLabTests] = useState([]);
 
     const [patientLoading, setPatientLoading] = useState(false);
     const [appointmentsLoading, setAppointmentsLoading] = useState(false);
@@ -37,26 +39,68 @@ const LabOrders = () => {
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
 
+    useEffect(() => {
+        if (!user?.userId) return;
+        api.get(`/doctor/${user.userId}/appointments`)
+            .then((res) => {
+                setDoctorAppointments(Array.isArray(res.data) ? res.data : []);
+            })
+            .catch(() => {
+                setDoctorAppointments([]);
+            });
+    }, [user?.userId]);
+
+    const loadPatientLabTests = async (targetPatientId) => {
+        if (!targetPatientId || !user?.userId) {
+            setPatientLabTests([]);
+            return;
+        }
+        try {
+            const res = await api.get(`/doctor/${user.userId}/lab-tests`);
+            const all = Array.isArray(res.data) ? res.data : [];
+            setPatientLabTests(
+                all.filter((t) => String(t.patient?.id) === String(targetPatientId))
+            );
+        } catch {
+            setPatientLabTests([]);
+        }
+    };
+
+    const handleViewPdfReport = async (testId) => {
+        try {
+            const res = await api.get(`/lab/test/${testId}/report`, {
+                responseType: "blob"
+            });
+            const blobUrl = window.URL.createObjectURL(
+                new Blob([res.data], { type: "application/pdf" })
+            );
+            window.open(blobUrl, "_blank", "noopener,noreferrer");
+            setTimeout(() => window.URL.revokeObjectURL(blobUrl), 60000);
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to open PDF lab report."));
+        }
+    };
+
     /*
      * If patientId comes from URL,
      * automatically load that patient.
      */
     useEffect(() => {
 
-        if (routePatientId) {
+        if (routePatientId && user?.userId) {
             setPatientId(routePatientId);
-            loadPatient(routePatientId);
+            loadPatient(routePatientId, routeAppointmentId);
         }
 
-    }, [routePatientId]);
+    }, [routePatientId, routeAppointmentId, user?.userId]);
 
 
     /*
      * Load patient information and appointments
      */
-    const loadPatient = async (id) => {
+    const loadPatient = async (id, preferredApptId = null) => {
 
-        if (!id || !id.trim()) {
+        if (!id || !String(id).trim()) {
             setPatientError("Please enter a Patient ID.");
             return;
         }
@@ -103,13 +147,11 @@ const LabOrders = () => {
                 setPatientError(
                     "No patient or appointments found for this Patient ID."
                 );
+                setPatientLabTests([]);
 
                 return;
             }
 
-            /*
-             * Get patient information from appointment data
-             */
             const patientData =
                 patientAppointments[0]?.patient;
 
@@ -122,6 +164,19 @@ const LabOrders = () => {
 
             setAppointments(patientAppointments);
 
+            if (preferredApptId) {
+                const matched = patientAppointments.find(
+                    (a) => String(a.id) === String(preferredApptId)
+                );
+                if (matched) {
+                    setSelectedAppointment(matched);
+                }
+            } else if (patientAppointments.length === 1) {
+                setSelectedAppointment(patientAppointments[0]);
+            }
+
+            await loadPatientLabTests(id);
+
         } catch (err) {
 
             console.error(
@@ -129,15 +184,8 @@ const LabOrders = () => {
                 err
             );
 
-            console.error(
-                "Backend response:",
-                err.response?.data
-            );
-
             setPatientError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to load patient information."
+                getErrorMessage(err, "Unable to load patient information.")
             );
 
         } finally {
@@ -275,6 +323,8 @@ const LabOrders = () => {
                 "Laboratory order created successfully."
             );
 
+            await loadPatientLabTests(patient.id);
+
             /*
              * Reset only the lab form.
              * Keep patient and appointment selected.
@@ -294,15 +344,8 @@ const LabOrders = () => {
                 err
             );
 
-            console.error(
-                "Backend response:",
-                err.response?.data
-            );
-
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to create laboratory order."
+                getErrorMessage(err, "Unable to create laboratory order.")
             );
 
         } finally {
@@ -336,13 +379,13 @@ const LabOrders = () => {
                     className="doctor-back-button"
                     onClick={() =>
                         navigate(
-                            patientId
-                                ? `/doctor/patient/${patientId}`
+                            routePatientId && (selectedAppointment?.id || routeAppointmentId)
+                                ? `/doctor/patient/${routePatientId}/${selectedAppointment?.id || routeAppointmentId}`
                                 : "/doctor"
                         )
                     }
                 >
-                    {patientId
+                    {routePatientId && (selectedAppointment?.id || routeAppointmentId)
                         ? "← Patient Details"
                         : "← Dashboard"}
                 </button>
@@ -382,6 +425,35 @@ const LabOrders = () => {
                         marginBottom: "25px"
                     }}
                 >
+
+                    {doctorAppointments.length > 0 && (
+                        <div className="doctor-form-group" style={{ marginBottom: "14px" }}>
+                            <label>Quick Select From Your Patients</label>
+                            <select
+                                value={patientId}
+                                onChange={(e) => {
+                                    const pid = e.target.value;
+                                    setPatientId(pid);
+                                    if (pid) {
+                                        loadPatient(pid);
+                                    }
+                                }}
+                            >
+                                <option value="">Choose a patient</option>
+                                {Array.from(
+                                    new Map(
+                                        doctorAppointments
+                                            .filter((a) => a.patient?.id)
+                                            .map((a) => [a.patient.id, a.patient])
+                                    ).values()
+                                ).map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                        {p.fullName} (ID: {p.id})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
 
                     <div className="doctor-form-group">
 
@@ -838,6 +910,67 @@ const LabOrders = () => {
                 )}
 
             </div>
+
+            {patient && (
+                <div className="doctor-table-card" style={{ marginTop: "24px" }}>
+                    <div className="doctor-form-title" style={{ padding: "20px 20px 0" }}>
+                        <h2>Ordered Tests For {patient.fullName}</h2>
+                        <p>Track test progress, lab results, and uploaded PDF reports</p>
+                    </div>
+
+                    {patientLabTests.length === 0 ? (
+                        <div className="doctor-empty">
+                            <h3>No Lab Orders Yet</h3>
+                            <p>Submit the form above to order a diagnostic test.</p>
+                        </div>
+                    ) : (
+                        <div className="doctor-table-wrapper">
+                            <table className="doctor-table">
+                                <thead>
+                                    <tr>
+                                        <th>Test Name</th>
+                                        <th>Category</th>
+                                        <th>Priority</th>
+                                        <th>Reason</th>
+                                        <th>Status</th>
+                                        <th>Result</th>
+                                        <th>Report</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {patientLabTests.map((t) => (
+                                        <tr key={t.id}>
+                                            <td><strong>{t.testName}</strong></td>
+                                            <td>{t.testCategory || "-"}</td>
+                                            <td>{t.priority || "NORMAL"}</td>
+                                            <td>{t.clinicalReason || "-"}</td>
+                                            <td>
+                                                <span className="doctor-status-badge status-confirmed">
+                                                    {t.status || "PENDING"}
+                                                </span>
+                                            </td>
+                                            <td>{t.result || "-"}</td>
+                                            <td>
+                                                {t.reportFilePath ? (
+                                                    <button
+                                                        type="button"
+                                                        className="doctor-secondary-button"
+                                                        onClick={() => handleViewPdfReport(t.id)}
+                                                    >
+                                                        View PDF
+                                                    </button>
+                                                ) : (
+                                                    "-"
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            )}
 
         </div>
     );

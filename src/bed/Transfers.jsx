@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./bed.css";
 
 const Transfers = () => {
@@ -62,8 +62,7 @@ const Transfers = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to load transfer data"
+                getErrorMessage(error, "Unable to load transfer data")
             );
 
         } finally {
@@ -127,8 +126,7 @@ const Transfers = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to transfer patient"
+                getErrorMessage(error, "Unable to transfer patient")
             );
         }
     };

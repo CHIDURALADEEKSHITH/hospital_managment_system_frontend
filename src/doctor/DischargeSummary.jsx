@@ -1,18 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./doctor.css";
 
 const DischargeSummary = () => {
 
     const navigate = useNavigate();
-    const { patientId } = useParams();
+    const { patientId: routePatientId, admissionId: routeAdmissionId } = useParams();
     const { user } = useAuth();
+    const today = getLocalDateString();
+
+    const [admissions, setAdmissions] = useState([]);
+    const [selectedAdmissionId, setSelectedAdmissionId] = useState(
+        routeAdmissionId || ""
+    );
+    const [selectedPatientId, setSelectedPatientId] = useState(
+        routePatientId || ""
+    );
 
     const [formData, setFormData] = useState({
         admissionDate: "",
-        dischargeDate: "",
+        dischargeDate: today,
         diagnosis: "",
         treatmentSummary: "",
         medicines: "",
@@ -24,6 +33,59 @@ const DischargeSummary = () => {
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (!user?.userId) return;
+        api.get(`/doctor/${user.userId}/admissions`)
+            .then((res) => {
+                const list = Array.isArray(res.data) ? res.data : [];
+                setAdmissions(list);
+                if (routeAdmissionId) {
+                    const matched = list.find(
+                        (a) => String(a.id) === String(routeAdmissionId)
+                    );
+                    if (matched) {
+                        setSelectedAdmissionId(String(matched.id));
+                        setSelectedPatientId(String(matched.patient?.id || routePatientId || ""));
+                        setFormData((prev) => ({
+                            ...prev,
+                            admissionDate: matched.admissionDate
+                                ? String(matched.admissionDate).slice(0, 10)
+                                : prev.admissionDate
+                        }));
+                    }
+                } else if (routePatientId) {
+                    const matched = list.find(
+                        (a) => String(a.patient?.id) === String(routePatientId)
+                    );
+                    if (matched) {
+                        setSelectedAdmissionId(String(matched.id));
+                        setFormData((prev) => ({
+                            ...prev,
+                            admissionDate: matched.admissionDate
+                                ? String(matched.admissionDate).slice(0, 10)
+                                : prev.admissionDate
+                        }));
+                    }
+                }
+            })
+            .catch(() => setAdmissions([]));
+    }, [user?.userId, routePatientId, routeAdmissionId]);
+
+    const handleAdmissionSelect = (e) => {
+        const admId = e.target.value;
+        setSelectedAdmissionId(admId);
+        const matched = admissions.find((a) => String(a.id) === String(admId));
+        if (matched) {
+            setSelectedPatientId(String(matched.patient?.id || ""));
+            setFormData((prev) => ({
+                ...prev,
+                admissionDate: matched.admissionDate
+                    ? String(matched.admissionDate).slice(0, 10)
+                    : ""
+            }));
+        }
+    };
 
 
     const handleChange = (e) => {
@@ -45,14 +107,32 @@ const DischargeSummary = () => {
         setMessage("");
         setError("");
 
+        if (!selectedPatientId) {
+            setError("Please select an admitted patient first.");
+            return;
+        }
+
         try {
 
             setLoading(true);
 
             const data = {
-                doctorId: user?.userId,
-                patientId: patientId,
-                ...formData
+                doctorId: Number(user?.userId),
+                patientId: Number(selectedPatientId),
+                admissionId: selectedAdmissionId ? Number(selectedAdmissionId) : null,
+                admission: selectedAdmissionId
+                    ? { id: Number(selectedAdmissionId) }
+                    : undefined,
+                admissionDate: formData.admissionDate || null,
+                dischargeDate: formData.dischargeDate || today,
+                diagnosis: formData.diagnosis,
+                treatmentSummary: formData.treatmentSummary,
+                medicines: formData.medicines,
+                doctorAdvice: formData.advice,
+                advice: formData.advice,
+                followUp: formData.followUp,
+                finalRemarks: formData.remarks,
+                remarks: formData.remarks
             };
 
             await api.post(
@@ -69,8 +149,7 @@ const DischargeSummary = () => {
             console.error(err);
 
             setError(
-                err.response?.data ||
-                "Unable to save discharge summary."
+                getErrorMessage(err, "Unable to save discharge summary.")
             );
 
         } finally {
@@ -116,13 +195,32 @@ const DischargeSummary = () => {
                     </div>
 
                     <div>
-                        <span>Patient ID</span>
+                        <span>Patient</span>
                         <strong>
-                            {patientId || "Select patient"}
+                            {selectedPatientId
+                                ? `Patient ID: ${selectedPatientId}`
+                                : "Select patient / admission"}
                         </strong>
                     </div>
 
                 </div>
+
+                {admissions.length > 0 && (
+                    <div className="doctor-form-group" style={{ marginBottom: "18px" }}>
+                        <label>Select Admitted Patient</label>
+                        <select
+                            value={selectedAdmissionId}
+                            onChange={handleAdmissionSelect}
+                        >
+                            <option value="">Choose an admission</option>
+                            {admissions.map((adm) => (
+                                <option key={adm.id} value={adm.id}>
+                                    {adm.patient?.fullName || `Patient ${adm.patient?.id}`} — Admission #{adm.id} ({adm.status})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
 
 
                 {message && (

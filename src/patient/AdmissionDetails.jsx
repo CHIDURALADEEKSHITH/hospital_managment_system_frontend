@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./patient.css";
 
 const AdmissionDetails = () => {
@@ -12,34 +12,57 @@ const AdmissionDetails = () => {
     const patientId = user.userId;
 
     const [admissions, setAdmissions] = useState([]);
+    const [surgeries, setSurgeries] = useState([]);
+    const [selectedSummary, setSelectedSummary] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
     useEffect(() => {
+        if (patientId) {
             loadAdmissions();
-    }, []);
+        }
+    }, [patientId]);
 
     const loadAdmissions = async () => {
         try {
-            const response = await api.get(
-                `/patient/${patientId}/admissions`
-            );
+            setLoading(true);
+            const [admRes, surgRes] = await Promise.allSettled([
+                api.get(`/patient/${patientId}/admissions`),
+                api.get(`/patient/${patientId}/surgeries`)
+            ]);
 
-            const data = response.data;
-            setAdmissions(
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.admissions)
-                        ? data.admissions
-                        : data
-                            ? [data]
-                            : []
-            );
+            if (admRes.status === "fulfilled") {
+                const data = admRes.value.data;
+                setAdmissions(
+                    Array.isArray(data)
+                        ? data
+                        : Array.isArray(data?.admissions)
+                            ? data.admissions
+                            : data
+                                ? [data]
+                                : []
+                );
+            } else {
+                setError(getErrorMessage(admRes.reason, "Unable to load admission details."));
+            }
+
+            if (surgRes.status === "fulfilled") {
+                setSurgeries(Array.isArray(surgRes.value.data) ? surgRes.value.data : []);
+            }
         } catch (err) {
             console.error(err);
-            setError("Unable to load admission details.");
+            setError(getErrorMessage(err, "Unable to load admission details."));
         } finally {
             setLoading(false);
+        }
+    };
+
+    const viewDischargeSummary = async (admissionId) => {
+        try {
+            const res = await api.get(`/patient/admission/${admissionId}/discharge-summary`);
+            setSelectedSummary(res.data || null);
+        } catch (err) {
+            setError(getErrorMessage(err, "Discharge summary is not available yet for this admission."));
         }
     };
 
@@ -150,7 +173,7 @@ const AdmissionDetails = () => {
                     className="patient-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -232,9 +255,11 @@ const AdmissionDetails = () => {
                                         <th>Admission ID</th>
                                         <th>Admission Date</th>
                                         <th>Doctor</th>
+                                        <th>Assigned Nurse</th>
                                         <th>Ward</th>
                                         <th>Room / Bed</th>
                                         <th>Status</th>
+                                        <th>Summary</th>
                                     </tr>
                                 </thead>
 
@@ -264,19 +289,27 @@ const AdmissionDetails = () => {
                                                 </td>
 
                                                 <td>
-                                                    {admission.doctorName ||
+                                                    {admission.doctor?.fullName ||
+                                                        admission.doctorName ||
                                                         admission.doctor?.name ||
                                                         "-"}
                                                 </td>
 
                                                 <td>
-                                                    {admission.ward ||
+                                                    {admission.assignedNurse?.fullName ||
+                                                        "Unassigned"}
+                                                </td>
+
+                                                <td>
+                                                    {admission.bed?.wardName ||
+                                                        admission.ward ||
                                                         admission.wardName ||
                                                         "-"}
                                                 </td>
 
                                                 <td>
-                                                    {admission.room?.roomNumber ||
+                                                    {admission.bed?.roomNumber ||
+                                                        admission.room?.roomNumber ||
                                                         admission.roomNumber ||
                                                         "-"}
                                                     {admission.bed?.bedNumber ||
@@ -289,8 +322,22 @@ const AdmissionDetails = () => {
                                                     <span className="patient-status">
                                                         {admission.status ||
                                                             admission.admissionStatus ||
-                                                            "ACTIVE"}
+                                                            "ADMITTED"}
                                                     </span>
+                                                </td>
+
+                                                <td>
+                                                    {String(admission.status || "").toUpperCase() === "DISCHARGED" ? (
+                                                        <button
+                                                            type="button"
+                                                            className="patient-secondary-btn"
+                                                            onClick={() => viewDischargeSummary(admission.id)}
+                                                        >
+                                                            View Summary
+                                                        </button>
+                                                    ) : (
+                                                        "-"
+                                                    )}
                                                 </td>
 
                                             </tr>
@@ -306,6 +353,73 @@ const AdmissionDetails = () => {
 
                     )}
 
+                </section>
+
+                {selectedSummary && (
+                    <section className="patient-section" style={{ marginTop: "20px" }}>
+                        <div className="section-heading">
+                            <div>
+                                <h2>Discharge Summary ({selectedSummary.dischargeDate || "-"})</h2>
+                                <p>Clinical summary provided by {selectedSummary.doctor?.fullName || "your doctor"}</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="patient-secondary-btn"
+                                onClick={() => setSelectedSummary(null)}
+                            >
+                                Close
+                            </button>
+                        </div>
+                        <p><strong>Diagnosis:</strong> {selectedSummary.diagnosis || "-"}</p>
+                        <p><strong>Treatment Summary:</strong> {selectedSummary.treatmentSummary || "-"}</p>
+                        <p><strong>Medicines:</strong> {selectedSummary.medicines || "-"}</p>
+                        <p><strong>Advice:</strong> {selectedSummary.doctorAdvice || selectedSummary.advice || "-"}</p>
+                        <p><strong>Follow-up:</strong> {selectedSummary.followUp || "-"}</p>
+                    </section>
+                )}
+
+                <section className="patient-section" style={{ marginTop: "20px" }}>
+                    <div className="section-heading">
+                        <div>
+                            <h2>My Surgeries & Operations ({surgeries.length})</h2>
+                            <p>Track recommended or scheduled surgical procedures</p>
+                        </div>
+                    </div>
+
+                    {surgeries.length === 0 ? (
+                        <div className="patient-empty">
+                            No surgical procedures recorded.
+                        </div>
+                    ) : (
+                        <div className="patient-table-wrapper">
+                            <table className="patient-table">
+                                <thead>
+                                    <tr>
+                                        <th>Surgery</th>
+                                        <th>Doctor</th>
+                                        <th>Scheduled Date</th>
+                                        <th>Time</th>
+                                        <th>OT Room</th>
+                                        <th>Est. Cost</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {surgeries.map((s) => (
+                                        <tr key={s.id}>
+                                            <td><strong>{s.surgeryName}</strong></td>
+                                            <td>{s.doctor?.fullName || "-"}</td>
+                                            <td>{s.scheduledDate || "Pending Schedule"}</td>
+                                            <td>{s.scheduledTime || "-"}</td>
+                                            <td>{s.operationTheater || "-"}</td>
+                                            <td>{s.estimatedCost != null ? `₹${Number(s.estimatedCost).toLocaleString("en-IN")}` : "-"}</td>
+                                            <td><span className="patient-status">{s.status}</span></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </section>
 
             </main>

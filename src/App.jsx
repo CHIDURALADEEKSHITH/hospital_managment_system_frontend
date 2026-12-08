@@ -23,6 +23,7 @@ import BillingManagement from "./admin/BillingManagement";
 import HospitalOverview from "./admin/HospitalOverview";
 import AdminSubpageLayout from "./admin/AdminSubpageLayout";
 import BedsOverview from "./admin/BedsOverview";
+import DepartmentManagement from "./admin/DepartmentManagement";
 
 /* =========================
    DOCTOR
@@ -38,6 +39,9 @@ import Consultation from "./doctor/Consultation";
 import Prescriptions from "./doctor/Prescriptions";
 import LabOrders from "./doctor/LabOrders";
 import DischargeSummary from "./doctor/DischargeSummary";
+import DoctorSurgeries from "./doctor/Surgeries";
+import DoctorAdmissions from "./doctor/Admissions";
+import AdmissionClearance from "./doctor/AdmissionClearance";
 
 /* =========================
    NURSE
@@ -47,6 +51,7 @@ import NurseDashboard from "./nurse/NurseDashboard";
 import NursePatients from "./nurse/Patients";
 import PatientVitals from "./nurse/PatientVitals";
 import NursingNotes from "./nurse/NursingNotes";
+import NurseProfile from "./nurse/NurseProfile";
 
 /* =========================
    RECEPTIONIST
@@ -54,10 +59,14 @@ import NursingNotes from "./nurse/NursingNotes";
 
 import ReceptionistDashboard from "./receptionist/ReceptionistDashboard";
 import PatientSearch from "./receptionist/PatientSearch";
+import ReceptionistPatientDetails from "./receptionist/ReceptionistPatientDetails";
 import ReceptionistAppointments from "./receptionist/Appointments";
 import WalkIn from "./receptionist/WalkIn";
 import Admissions from "./receptionist/Admissions";
+import ReceptionistDischarge from "./receptionist/Discharge";
 import ReceptionistBilling from "./receptionist/Billing";
+import ReceptionistProfile from "./receptionist/ReceptionistProfile";
+import StaffProfile from "./common/StaffProfile";
 
 /* =========================
    PATIENT
@@ -278,6 +287,27 @@ function App() {
         </ProtectedRoute>
     }
 />
+            <Route
+                path="/admin/departments"
+                element={
+                    <ProtectedRoute allowedRoles={["ADMIN"]}>
+                        <AdminSubpageLayout>
+                            <DepartmentManagement />
+                        </AdminSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/admin/profile"
+                element={
+                    <ProtectedRoute allowedRoles={["ADMIN"]}>
+                        <AdminSubpageLayout>
+                            <StaffProfile dashboardPath="/admin" portalTitle="Admin Profile" />
+                        </AdminSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
 
 
             {/* =================================================
@@ -455,7 +485,62 @@ function App() {
                ================================================= */}
 
             <Route
+                path="/doctor/surgeries"
+                element={
+                    <ProtectedRoute allowedRoles={["DOCTOR"]}>
+                        <DoctorSubpageLayout>
+                            <DoctorSurgeries />
+                        </DoctorSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/doctor/admissions"
+                element={
+                    <ProtectedRoute allowedRoles={["DOCTOR"]}>
+                        <DoctorSubpageLayout>
+                            <DoctorAdmissions />
+                        </DoctorSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/doctor/admissions/:admissionId"
+                element={
+                    <ProtectedRoute allowedRoles={["DOCTOR"]}>
+                        <DoctorSubpageLayout>
+                            <AdmissionClearance />
+                        </DoctorSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
                 path="/doctor/discharge"
+                element={
+                    <ProtectedRoute allowedRoles={["DOCTOR"]}>
+                        <DoctorSubpageLayout>
+                            <DischargeSummary />
+                        </DoctorSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/doctor/discharge/:patientId"
+                element={
+                    <ProtectedRoute allowedRoles={["DOCTOR"]}>
+                        <DoctorSubpageLayout>
+                            <DischargeSummary />
+                        </DoctorSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/doctor/discharge/:patientId/:admissionId"
                 element={
                     <ProtectedRoute allowedRoles={["DOCTOR"]}>
                         <DoctorSubpageLayout>
@@ -506,6 +591,15 @@ function App() {
                 }
             />
 
+            <Route
+                path="/nurse/profile"
+                element={
+                    <ProtectedRoute allowedRoles={["NURSE"]}>
+                        <NurseProfile />
+                    </ProtectedRoute>
+                }
+            />
+
 
             {/* =================================================
                 RECEPTIONIST ROUTES
@@ -525,6 +619,15 @@ function App() {
                 element={
                     <ProtectedRoute allowedRoles={["RECEPTIONIST"]}>
                         <PatientSearch />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/receptionist/patients/:id"
+                element={
+                    <ProtectedRoute allowedRoles={["RECEPTIONIST"]}>
+                        <ReceptionistPatientDetails />
                     </ProtectedRoute>
                 }
             />
@@ -557,10 +660,28 @@ function App() {
             />
 
             <Route
+                path="/receptionist/discharge"
+                element={
+                    <ProtectedRoute allowedRoles={["RECEPTIONIST"]}>
+                        <ReceptionistDischarge />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
                 path="/receptionist/billing"
                 element={
                     <ProtectedRoute allowedRoles={["RECEPTIONIST"]}>
                         <ReceptionistBilling />
+                    </ProtectedRoute>
+                }
+            />
+
+            <Route
+                path="/receptionist/profile"
+                element={
+                    <ProtectedRoute allowedRoles={["RECEPTIONIST"]}>
+                        <ReceptionistProfile />
                     </ProtectedRoute>
                 }
             />
@@ -759,6 +880,17 @@ function App() {
                 }
             />
 
+            <Route
+                path="/lab/profile"
+                element={
+                    <ProtectedRoute allowedRoles={["LAB_INCHARGE"]}>
+                        <LabSubpageLayout>
+                            <StaffProfile dashboardPath="/lab" portalTitle="Lab In-Charge Profile" />
+                        </LabSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
+
 
             {/* =================================================
                 BED IN-CHARGE ROUTES
@@ -833,11 +965,36 @@ function App() {
         </ProtectedRoute>
     }
 />
+            <Route
+                path="/bed/profile"
+                element={
+                    <ProtectedRoute allowedRoles={["BED_INCHARGE"]}>
+                        <BedSubpageLayout>
+                            <StaffProfile dashboardPath="/bed" portalTitle="Bed In-Charge Profile" />
+                        </BedSubpageLayout>
+                    </ProtectedRoute>
+                }
+            />
 
 
             {/* =================================================
-                UNKNOWN URL
+                AUTH RECOVERY & UNKNOWN URL
                ================================================= */}
+
+            <Route
+                path="/forgot-password"
+                element={<ForgotPassword />}
+            />
+
+            <Route
+                path="/verify-otp"
+                element={<VerifyOtp />}
+            />
+
+            <Route
+                path="/reset-password"
+                element={<ResetPassword />}
+            />
 
             <Route
                 path="*"
@@ -852,20 +1009,6 @@ function App() {
                     />
                 }
             />
-            <Route
-    path="/forgot-password"
-    element={<ForgotPassword />}
-/>
-
-<Route
-    path="/verify-otp"
-    element={<VerifyOtp />}
-/>
-
-<Route
-    path="/reset-password"
-    element={<ResetPassword />}
-/>
 
         </Routes>
     );

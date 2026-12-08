@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
+import AuthBackdrop from "./AuthBackdrop";
 import "./auth.css";
 
 const StaffRegister = () => {
@@ -40,6 +41,21 @@ const StaffRegister = () => {
         setMessage("");
         setError("");
 
+        if (!formData.password || formData.password.length < 6) {
+            setError("Password must be at least 6 characters");
+            return;
+        }
+
+        if (!/^[0-9]{10}$/.test(formData.mobile.trim())) {
+            setError("Enter a valid 10-digit mobile number");
+            return;
+        }
+
+        if (formData.role === "DOCTOR" && !formData.specialization.trim()) {
+            setError("Specialization is required for Doctor registration");
+            return;
+        }
+
         try {
 
             const data = {
@@ -49,7 +65,7 @@ const StaffRegister = () => {
                     : null
             };
 
-            const response = await api.post("/auth/register", data);
+            await api.post("/auth/register", data);
 
             setMessage(
                 "Registration successful. Please wait for Admin approval."
@@ -69,17 +85,13 @@ const StaffRegister = () => {
             });
 
         } catch (err) {
-
-            if (err.response && err.response.data) {
-                setError(err.response.data);
-            } else {
-                setError("Registration failed");
-            }
+            setError(getErrorMessage(err, "Registration failed"));
         }
     };
 
     return (
         <div className="auth-page">
+            <AuthBackdrop />
 
             <div className="auth-card register-card">
 
@@ -201,13 +213,16 @@ const StaffRegister = () => {
                     </div>
 
                     <div className="form-group">
-                        <label>Specialization</label>
+                        <label>
+                            Specialization{formData.role === "DOCTOR" ? " *" : ""}
+                        </label>
 
                         <input
                             type="text"
                             name="specialization"
                             value={formData.specialization}
                             onChange={handleChange}
+                            required={formData.role === "DOCTOR"}
                         />
                     </div>
 

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./nurse.css";
 
 const Patients = () => {
@@ -22,6 +22,7 @@ const Patients = () => {
     // =========================================================
 
     const [patients, setPatients] = useState([]);
+    const [admittedPatients, setAdmittedPatients] = useState([]);
 
     const [search, setSearch] = useState("");
 
@@ -56,10 +57,12 @@ const Patients = () => {
             // Get all patients
             // -------------------------------------------------
 
-            const response = await api.get(
-                `/nurse/${nurseId}/patients`
-            );
+            const [response, admRes] = await Promise.all([
+                api.get(`/nurse/${nurseId}/patients`),
+                api.get(`/nurse/${nurseId}/admitted-patients`).catch(() => ({ data: [] }))
+            ]);
 
+            setAdmittedPatients(Array.isArray(admRes.data) ? admRes.data : []);
 
             const patientList =
                 response.data || [];
@@ -371,6 +374,21 @@ const Patients = () => {
                     </button>
 
 
+                    <button
+                        onClick={() =>
+                            navigate("/nurse/profile")
+                        }
+                    >
+
+                        <span>
+                            👤
+                        </span>
+
+                        My Profile
+
+                    </button>
+
+
                 </nav>
 
 
@@ -383,7 +401,7 @@ const Patients = () => {
                     onClick={logout}
                 >
 
-                    ⇥ Logout
+                    Logout
 
                 </button>
 
@@ -664,88 +682,118 @@ const Patients = () => {
                                                                 {appointments.map(
                                                                     (
                                                                         appointment
-                                                                    ) => (
+                                                                    ) => {
+                                                                        const apptStatus = String(
+                                                                            appointment.status || "PENDING"
+                                                                        ).toUpperCase();
+                                                                        const readyForVitals =
+                                                                            Boolean(appointment.patientVerified) &&
+                                                                            (apptStatus === "CONFIRMED" ||
+                                                                                apptStatus === "CHECKED_IN");
 
-                                                                        <div
-                                                                            key={
-                                                                                appointment.id
-                                                                            }
-                                                                            style={{
-                                                                                display:
-                                                                                    "flex",
-                                                                                alignItems:
-                                                                                    "center",
-                                                                                gap:
-                                                                                    "10px",
-                                                                                padding:
-                                                                                    "8px",
-                                                                                border:
-                                                                                    "1px solid #e2e8f0",
-                                                                                borderRadius:
-                                                                                    "8px",
-                                                                                background:
-                                                                                    "#f8fafc"
-                                                                            }}
-                                                                        >
+                                                                        return (
+                                                                            <div
+                                                                                key={
+                                                                                    appointment.id
+                                                                                }
+                                                                                style={{
+                                                                                    display:
+                                                                                        "flex",
+                                                                                    alignItems:
+                                                                                        "center",
+                                                                                    gap:
+                                                                                        "10px",
+                                                                                    padding:
+                                                                                        "8px",
+                                                                                    border:
+                                                                                        "1px solid #e2e8f0",
+                                                                                    borderRadius:
+                                                                                        "8px",
+                                                                                    background:
+                                                                                        "#f8fafc"
+                                                                                }}
+                                                                            >
 
-                                                                            <div>
+                                                                                <div>
 
-                                                                                <strong>
+                                                                                    <strong>
 
-                                                                                    {appointment.appointmentId ||
-                                                                                        `Appointment #${appointment.id}`}
+                                                                                        {appointment.appointmentId ||
+                                                                                            `Appointment #${appointment.id}`}
 
-                                                                                </strong>
+                                                                                    </strong>
 
 
-                                                                                <div
-                                                                                    style={{
-                                                                                        fontSize:
-                                                                                            "12px",
-                                                                                        color:
-                                                                                            "#64748b",
-                                                                                        marginTop:
-                                                                                            "3px"
-                                                                                    }}
-                                                                                >
+                                                                                    <div
+                                                                                        style={{
+                                                                                            fontSize:
+                                                                                                "12px",
+                                                                                            color:
+                                                                                                "#64748b",
+                                                                                            marginTop:
+                                                                                                "3px"
+                                                                                        }}
+                                                                                    >
 
-                                                                                    {formatDate(
-                                                                                        appointment.appointmentDate
-                                                                                    )}
+                                                                                        {formatDate(
+                                                                                            appointment.appointmentDate
+                                                                                        )}
 
-                                                                                    {" "}
+                                                                                        {" "}
 
-                                                                                    {formatTime(
-                                                                                        appointment.appointmentTime
-                                                                                    )}
+                                                                                        {formatTime(
+                                                                                            appointment.appointmentTime
+                                                                                        )}
 
-                                                                                    {" • "}
+                                                                                        {" • "}
 
-                                                                                    {appointment.status ||
-                                                                                        "PENDING"}
+                                                                                        {appointment.status ||
+                                                                                            "PENDING"}
+
+                                                                                        {" • "}
+
+                                                                                        {apptStatus === "CANCELLED" || apptStatus === "NO_SHOW"
+                                                                                            ? `Closed (${apptStatus.replace("_", " ")})`
+                                                                                            : apptStatus === "COMPLETED"
+                                                                                            ? "Completed"
+                                                                                            : !appointment.patientVerified
+                                                                                            ? "Verification not done"
+                                                                                            : readyForVitals
+                                                                                            ? "Verification has done"
+                                                                                            : "Needs confirmation"}
+
+                                                                                    </div>
 
                                                                                 </div>
 
+
+                                                                                <button
+                                                                                    className="small-action-btn"
+                                                                                    disabled={!readyForVitals}
+                                                                                    style={{
+                                                                                        opacity: readyForVitals ? 1 : 0.5,
+                                                                                        cursor: readyForVitals ? "pointer" : "not-allowed"
+                                                                                    }}
+                                                                                    title={
+                                                                                        readyForVitals
+                                                                                            ? "Record vitals"
+                                                                                            : "Patient verification and receptionist confirmation required"
+                                                                                    }
+                                                                                    onClick={() =>
+                                                                                        openVitals(
+                                                                                            patient.id,
+                                                                                            appointment.id
+                                                                                        )
+                                                                                    }
+                                                                                >
+
+                                                                                    {readyForVitals ? "Record Vitals" : "Not Ready"}
+
+                                                                                </button>
+
                                                                             </div>
-
-
-                                                                            <button
-                                                                                className="small-action-btn"
-                                                                                onClick={() =>
-                                                                                    openVitals(
-                                                                                        patient.id,
-                                                                                        appointment.id
-                                                                                    )
-                                                                                }
-                                                                            >
-
-                                                                                Record Vitals
-
-                                                                            </button>
-
-                                                                        </div>
-
-                                                                    )
+                                                                        );
+                                                                    }
                                                                 )}
 
                                                             </div>
@@ -791,6 +839,59 @@ const Patients = () => {
 
                 </section>
 
+                <section className="nurse-section">
+                    <div className="section-heading">
+                        <div>
+                            <h2>Admitted Inpatients (IPD) — {admittedPatients.length}</h2>
+                            <p>Patients admitted under ward care and nurse supervision</p>
+                        </div>
+                    </div>
+
+                    {admittedPatients.length === 0 ? (
+                        <div className="nurse-empty">
+                            No active admitted patients found.
+                        </div>
+                    ) : (
+                        <div className="nurse-table-container">
+                            <table className="nurse-table">
+                                <thead>
+                                    <tr>
+                                        <th>Admission ID</th>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Ward / Bed</th>
+                                        <th>Assigned Nurse</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {admittedPatients.map((adm) => (
+                                        <tr key={adm.id}>
+                                            <td><strong>#{adm.id}</strong></td>
+                                            <td>{adm.patient?.fullName || `Patient ${adm.patient?.id}`}</td>
+                                            <td>{adm.doctor?.fullName || "-"}</td>
+                                            <td>
+                                                {adm.bed
+                                                    ? `${adm.bed.wardName || "-"} / ${adm.bed.roomNumber || "-"}-${adm.bed.bedNumber || "-"}`
+                                                    : adm.wardName || "Bed Pending"}
+                                            </td>
+                                            <td>{adm.assignedNurse?.fullName || "Unassigned"}</td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="view-all-btn"
+                                                    onClick={() => navigate(`/nurse/notes?patientId=${adm.patient?.id}`)}
+                                                >
+                                                    📝 Nursing Notes
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
 
             </main>
 

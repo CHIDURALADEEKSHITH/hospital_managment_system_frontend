@@ -18,7 +18,9 @@ const Sidebar = () => {
             { label: "Patient Management", icon: "🧑‍⚕️", path: "/admin/patients" },
             { label: "Appointments", icon: "📅", path: "/admin/appointments" },
             { label: "Billing", icon: "💳", path: "/admin/billing" },
-            { label: "Hospital Overview", icon: "🏥", path: "/admin/overview" }
+            { label: "Departments", icon: "🏢", path: "/admin/departments" },
+            { label: "Hospital Overview", icon: "🏥", path: "/admin/overview" },
+            { label: "My Profile", icon: "👤", path: "/admin/profile" }
         ],
 
         DOCTOR: [
@@ -26,10 +28,11 @@ const Sidebar = () => {
             { label: "Profile", icon: "👨‍⚕️", path: "/doctor/profile" },
             { label: "Availability", icon: "🕐", path: "/doctor/availability" },
             { label: "Appointments", icon: "📅", path: "/doctor/appointments" },
-            { label: "Patients", icon: "👥", path: "/doctor/patients" },
             { label: "Consultation", icon: "🩺", path: "/doctor/consultation" },
             { label: "Prescriptions", icon: "💊", path: "/doctor/prescriptions" },
             { label: "Lab Orders", icon: "🧪", path: "/doctor/lab-orders" },
+            { label: "Surgeries", icon: "🏥", path: "/doctor/surgeries" },
+            { label: "Admissions", icon: "🛏️", path: "/doctor/admissions" },
             { label: "Discharge Summary", icon: "📄", path: "/doctor/discharge" }
         ],
 
@@ -37,7 +40,8 @@ const Sidebar = () => {
             { label: "Dashboard", icon: "📊", path: "/nurse" },
             { label: "Patients", icon: "👥", path: "/nurse/patients" },
             { label: "Patient Vitals", icon: "❤️", path: "/nurse/vitals" },
-            { label: "Nursing Notes", icon: "📝", path: "/nurse/notes" }
+            { label: "Nursing Notes", icon: "📝", path: "/nurse/notes" },
+            { label: "My Profile", icon: "👤", path: "/nurse/profile" }
         ],
 
         RECEPTIONIST: [
@@ -46,13 +50,15 @@ const Sidebar = () => {
             { label: "Appointments", icon: "📅", path: "/receptionist/appointments" },
             { label: "Walk-In", icon: "🚶", path: "/receptionist/walk-in" },
             { label: "Admissions", icon: "🏥", path: "/receptionist/admissions" },
-            { label: "Billing", icon: "💳", path: "/receptionist/billing" }
+            { label: "Discharge", icon: "🚪", path: "/receptionist/discharge" },
+            { label: "Billing", icon: "💳", path: "/receptionist/billing" },
+            { label: "My Profile", icon: "👤", path: "/receptionist/profile" }
         ],
 
         PATIENT: [
             { label: "Dashboard", icon: "📊", path: "/patient" },
             { label: "My Profile", icon: "👤", path: "/patient/profile" },
-            { label: "Book Appointment", icon: "📅", path: "/patient/book" },
+            { label: "Book Appointment", icon: "📅", path: "/patient/book-appointment" },
             { label: "My Appointments", icon: "🗓️", path: "/patient/appointments" },
             { label: "Medical History", icon: "📋", path: "/patient/history" },
             { label: "Prescriptions", icon: "💊", path: "/patient/prescriptions" },
@@ -74,7 +80,8 @@ const Sidebar = () => {
             { label: "Pending Tests", icon: "⏳", path: "/lab/pending" },
             { label: "Process Test", icon: "🧪", path: "/lab/process" },
             { label: "Test Results", icon: "📋", path: "/lab/results" },
-            { label: "Reports", icon: "📄", path: "/lab/reports" }
+            { label: "Reports", icon: "📄", path: "/lab/reports" },
+            { label: "My Profile", icon: "👤", path: "/lab/profile" }
         ],
 
         BED_INCHARGE: [
@@ -82,7 +89,8 @@ const Sidebar = () => {
             { label: "Wards", icon: "🏥", path: "/bed/wards" },
             { label: "Beds", icon: "🛏️", path: "/bed/beds" },
             { label: "Admissions", icon: "📋", path: "/bed/admissions" },
-            { label: "Transfers", icon: "🔄", path: "/bed/transfers" }
+            { label: "Transfers", icon: "🔄", path: "/bed/transfers" },
+            { label: "My Profile", icon: "👤", path: "/bed/profile" }
         ]
     };
 
@@ -113,11 +121,12 @@ const Sidebar = () => {
 
                 {roleMenus.map((item) => {
 
+                    const rootPath = roleMenus[0]?.path;
                     const active =
                         location.pathname === item.path ||
                         (
-                            item.path !== `/${role?.toLowerCase()}` &&
-                            location.pathname.startsWith(item.path)
+                            item.path !== rootPath &&
+                            location.pathname.startsWith(`${item.path}/`)
                         );
 
                     return (
@@ -166,7 +175,7 @@ const Sidebar = () => {
                     className="sidebar-logout"
                     onClick={handleLogout}
                 >
-                    🚪 Logout
+                    Logout
                 </button>
 
             </div>

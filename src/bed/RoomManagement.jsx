@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./bed.css";
 
 const RoomManagement = () => {
@@ -110,12 +110,8 @@ const RoomManagement = () => {
             await loadData();
 
         } catch (err) {
-            const responseData = err.response?.data;
-
             setError(
-                responseData?.message ||
-                (typeof responseData === "string" ? responseData : null) ||
-                "Unable to save room. Please check the room details."
+                getErrorMessage(err, "Unable to save room. Please check the room details.")
             );
         }
     };

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "../bed/bed.css";
 
 const BedsOverview = () => {
@@ -50,10 +50,7 @@ const BedsOverview = () => {
         } catch (err) {
             console.error("Admin bed availability error:", err);
 
-            setError(
-                err.response?.data?.message ||
-                "Unable to load bed availability."
-            );
+            setError(getErrorMessage(err, "Unable to load bed availability."));
         } finally {
             setLoading(false);
         }

@@ -21,9 +21,11 @@ export const ROLE_NAMES = {
 };
 
 export const APPOINTMENT_STATUS = {
+    SCHEDULED: "SCHEDULED",
     BOOKED: "BOOKED",
     CONFIRMED: "CONFIRMED",
     CHECKED_IN: "CHECKED_IN",
+    IN_PROGRESS: "IN_PROGRESS",
     COMPLETED: "COMPLETED",
     CANCELLED: "CANCELLED",
     RESCHEDULED: "RESCHEDULED",
@@ -45,16 +47,14 @@ export const BED_STATUS = {
 };
 
 export const ADMISSION_STATUS = {
-    ACTIVE: "ACTIVE",
+    ADMITTED: "ADMITTED",
     DISCHARGED: "DISCHARGED",
     TRANSFERRED: "TRANSFERRED"
 };
 
 export const LAB_STATUS = {
-    ORDERED: "ORDERED",
-    PENDING_PAYMENT: "PENDING_PAYMENT",
-    PAID: "PAID",
-    PROCESSING: "PROCESSING",
+    PENDING: "PENDING",
+    IN_PROGRESS: "IN_PROGRESS",
     COMPLETED: "COMPLETED"
 };
 
@@ -66,4 +66,5 @@ export const STAFF_STATUS = {
     INACTIVE: "INACTIVE"
 };
 
-export const API_BASE_URL = "http://localhost:9999";
+export const API_BASE_URL =
+    import.meta.env.VITE_API_BASE_URL || "http://localhost:9999";

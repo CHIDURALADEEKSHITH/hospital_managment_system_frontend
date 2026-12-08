@@ -1,6 +1,7 @@
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
+import EditStaffModal from "./EditStaffModal";
 import "./admin.css";
 
 const StaffDetails = () => {
@@ -9,13 +10,27 @@ const StaffDetails = () => {
     const location = useLocation();
     const { id } = useParams();
 
-    const [staff, setStaff] = useState(location.state?.staff || null);
-    const [loading, setLoading] = useState(!location.state?.staff);
+    const stateStaff =
+        location.state?.staff &&
+        String(location.state.staff.id) === String(id)
+            ? location.state.staff
+            : null;
+
+    const [staff, setStaff] = useState(stateStaff);
+    const [loading, setLoading] = useState(!stateStaff);
     const [error, setError] = useState("");
+    const [editing, setEditing] = useState(false);
 
     useEffect(() => {
 
-        if (!staff) {
+        if (
+            location.state?.staff &&
+            String(location.state.staff.id) === String(id)
+        ) {
+            setStaff(location.state.staff);
+            setError("");
+            setLoading(false);
+        } else {
             loadStaff();
         }
 
@@ -52,10 +67,7 @@ const StaffDetails = () => {
 
             console.error(err);
 
-            setError(
-                err.response?.data ||
-                "Unable to load staff details."
-            );
+            setError(getErrorMessage(err, "Unable to load staff details."));
 
         } finally {
 
@@ -107,12 +119,20 @@ const StaffDetails = () => {
                     <p>View hospital staff information</p>
                 </div>
 
-                <button
-                    className="back-button"
-                    onClick={() => navigate("/admin/staff")}
-                >
-                    ← Staff Management
-                </button>
+                <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+                    <button
+                        className="action-btn activate-btn"
+                        onClick={() => setEditing(true)}
+                    >
+                        ✏️ Edit Staff
+                    </button>
+                    <button
+                        className="back-button"
+                        onClick={() => navigate("/admin/staff")}
+                    >
+                        ← Staff Management
+                    </button>
+                </div>
 
             </div>
 
@@ -195,6 +215,17 @@ const StaffDetails = () => {
                 </div>
 
             </div>
+
+            {editing && (
+                <EditStaffModal
+                    staffMember={staff}
+                    onClose={() => setEditing(false)}
+                    onSaved={(updated) => {
+                        setStaff(updated);
+                        setEditing(false);
+                    }}
+                />
+            )}
 
         </div>
     );

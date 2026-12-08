@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./receptionist.css";
 
 const WalkIn = () => {
@@ -65,11 +65,18 @@ const WalkIn = () => {
     const [patientLoading, setPatientLoading] = useState(false);
     const [doctorLoading, setDoctorLoading] = useState(false);
 
+    const [slotLoading, setSlotLoading] = useState(false);
+    const [slotData, setSlotData] = useState({
+        hasAvailability: false,
+        availableSlots: [],
+        bookedSlots: []
+    });
+
     // =========================================================
     // TODAY
     // =========================================================
 
-    const today = new Date().toLocaleDateString("en-CA");
+    const today = getLocalDateString();
 
     // =========================================================
     // LOAD SPECIALIZATIONS
@@ -137,6 +144,37 @@ const WalkIn = () => {
     // SEARCH EXISTING PATIENT
     // =========================================================
 
+    useEffect(() => {
+        if (!selectedDoctorId || !appointmentData.appointmentDate) {
+            setSlotData({ hasAvailability: false, availableSlots: [], bookedSlots: [] });
+            return;
+        }
+        const loadSlots = async () => {
+            try {
+                setSlotLoading(true);
+                const res = await api.get(
+                    `/doctor/${selectedDoctorId}/available-slots?date=${encodeURIComponent(
+                        appointmentData.appointmentDate
+                    )}`
+                );
+                setSlotData({
+                    hasAvailability: Boolean(res.data?.hasAvailability),
+                    availableSlots: Array.isArray(res.data?.availableSlots)
+                        ? res.data.availableSlots
+                        : [],
+                    bookedSlots: Array.isArray(res.data?.bookedSlots)
+                        ? res.data.bookedSlots
+                        : []
+                });
+            } catch {
+                setSlotData({ hasAvailability: false, availableSlots: [], bookedSlots: [] });
+            } finally {
+                setSlotLoading(false);
+            }
+        };
+        loadSlots();
+    }, [selectedDoctorId, appointmentData.appointmentDate]);
+
     const searchExistingPatient = async () => {
 
         setMessage("");
@@ -152,20 +190,24 @@ const WalkIn = () => {
             return;
         }
 
+        const val = existingPatientId.trim();
+
         try {
 
             setPatientLoading(true);
 
-            const response = await api.get(
-                `/receptionist/patient/uhid/${encodeURIComponent(
-                    existingPatientId.trim()
-                )}`
-            );
-
-            console.log(
-                "Existing patient:",
-                response.data
-            );
+            let response;
+            if (/^\d{10}$/.test(val)) {
+                response = await api.get(`/receptionist/patient/mobile/${encodeURIComponent(val)}`);
+            } else if (/^\d+$/.test(val)) {
+                try {
+                    response = await api.get(`/receptionist/patient/${encodeURIComponent(val)}`);
+                } catch {
+                    response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(val)}`);
+                }
+            } else {
+                response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(val)}`);
+            }
 
             setPatient(response.data);
 
@@ -181,9 +223,7 @@ const WalkIn = () => {
             );
 
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Patient not found."
+                getErrorMessage(err, "Patient not found.")
             );
 
         } finally {
@@ -285,9 +325,7 @@ const WalkIn = () => {
             );
 
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to register patient."
+                getErrorMessage(err, "Unable to register patient.")
             );
 
         } finally {
@@ -352,9 +390,7 @@ const WalkIn = () => {
             );
 
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to load doctors."
+                getErrorMessage(err, "Unable to load doctors.")
             );
 
         } finally {
@@ -490,9 +526,7 @@ const WalkIn = () => {
             );
 
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to create walk-in appointment."
+                getErrorMessage(err, "Unable to create walk-in appointment.")
             );
 
         } finally {
@@ -635,12 +669,36 @@ const WalkIn = () => {
                     <button
                         onClick={() =>
                             navigate(
+                                "/receptionist/discharge"
+                            )
+                        }
+                    >
+                        <span>🚪</span>
+                        Discharge
+                    </button>
+
+
+                    <button
+                        onClick={() =>
+                            navigate(
                                 "/receptionist/billing"
                             )
                         }
                     >
                         <span>💳</span>
                         Billing
+                    </button>
+
+
+                    <button
+                        onClick={() =>
+                            navigate(
+                                "/receptionist/profile"
+                            )
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
                     </button>
 
                 </nav>
@@ -650,7 +708,7 @@ const WalkIn = () => {
                     className="receptionist-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -1329,20 +1387,37 @@ const WalkIn = () => {
                                 <div className="receptionist-form-group">
 
                                     <label>
-                                        Appointment Time
+                                        Appointment Slot
                                     </label>
 
-                                    <input
-                                        type="time"
-                                        name="appointmentTime"
-                                        value={
-                                            appointmentData.appointmentTime
-                                        }
-                                        onChange={
-                                            handleAppointmentChange
-                                        }
-                                        required
-                                    />
+                                    {!selectedDoctorId || !appointmentData.appointmentDate ? (
+                                        <p style={{ fontSize: "13px", color: "#647481", margin: "8px 0" }}>
+                                            Select a doctor and date to view available slots.
+                                        </p>
+                                    ) : slotLoading ? (
+                                        <p style={{ fontSize: "13px", color: "#647481", margin: "8px 0" }}>
+                                            Loading available slots...
+                                        </p>
+                                    ) : !slotData.hasAvailability || slotData.availableSlots.length === 0 ? (
+                                        <p style={{ fontSize: "13px", color: "#c23b4d", margin: "8px 0" }}>
+                                            No published available slots for this doctor on{" "}
+                                            {appointmentData.appointmentDate}.
+                                        </p>
+                                    ) : (
+                                        <select
+                                            name="appointmentTime"
+                                            value={appointmentData.appointmentTime}
+                                            onChange={handleAppointmentChange}
+                                            required
+                                        >
+                                            <option value="">Select available time slot</option>
+                                            {slotData.availableSlots.map((slot) => (
+                                                <option key={slot} value={slot}>
+                                                    {slot}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
 
                                 </div>
 

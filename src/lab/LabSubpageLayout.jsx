@@ -7,7 +7,8 @@ const labNavigation = [
     { label: "Pending Tests", icon: "🧪", path: "/lab/pending" },
     { label: "Process Test", icon: "⚙️", path: "/lab/process" },
     { label: "Test Results", icon: "📋", path: "/lab/results" },
-    { label: "Reports", icon: "📄", path: "/lab/reports" }
+    { label: "Reports", icon: "📄", path: "/lab/reports" },
+    { label: "My Profile", icon: "👤", path: "/lab/profile" }
 ];
 
 const LabSubpageLayout = ({ children }) => {
@@ -47,7 +48,7 @@ const LabSubpageLayout = ({ children }) => {
                             navigate("/");
                         }}
                     >
-                        🚪 Logout
+                        Logout
                     </button>
                 </div>
             </aside>

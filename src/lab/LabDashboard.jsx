@@ -201,6 +201,15 @@ const LabDashboard = () => {
                         📄 Reports
                     </button>
 
+                    <button
+                        className="lab-nav-item"
+                        onClick={() =>
+                            navigate("/lab/profile")
+                        }
+                    >
+                        👤 My Profile
+                    </button>
+
 
                 </nav>
 
@@ -213,7 +222,7 @@ const LabDashboard = () => {
                         className="lab-nav-item logout"
                         onClick={logout}
                     >
-                        🚪 Logout
+                        Logout
                     </button>
 
                 </div>

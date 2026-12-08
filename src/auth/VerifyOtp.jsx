@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../services/api";
+import AuthBackdrop from "./AuthBackdrop";
 import "./auth.css";
 
 const VerifyOtp = () => {
@@ -59,6 +60,7 @@ const VerifyOtp = () => {
 
     return (
         <div className="auth-page">
+            <AuthBackdrop />
             <div className="auth-card">
                 <h1>Hospital Management System</h1>
                 <h2>Verify OTP</h2>

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import api from "../services/api";
+import AuthBackdrop from "./AuthBackdrop";
 import "./auth.css";
 
 const ResetPassword = () => {
@@ -77,6 +78,7 @@ const ResetPassword = () => {
 
     return (
         <div className="auth-page">
+            <AuthBackdrop />
             <div className="auth-card">
                 <h1>Hospital Management System</h1>
                 <h2>Reset Password</h2>

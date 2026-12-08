@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./lab.css";
 
 const PendingTests = () => {
@@ -9,6 +9,7 @@ const PendingTests = () => {
 
     const [tests, setTests] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
     const [search, setSearch] = useState("");
     const [category, setCategory] = useState("ALL");
 
@@ -25,14 +26,10 @@ const PendingTests = () => {
         try {
 
             setLoading(true);
+            setError("");
 
             const response = await api.get(
                 "/lab/tests/pending"
-            );
-
-            console.log(
-                "Pending laboratory tests:",
-                response.data
             );
 
             setTests(
@@ -41,19 +38,15 @@ const PendingTests = () => {
                     : []
             );
 
-        } catch (error) {
+        } catch (err) {
 
             console.error(
                 "Unable to load pending tests:",
-                error
-            );
-
-            console.error(
-                "Backend response:",
-                error.response?.data
+                err
             );
 
             setTests([]);
+            setError(getErrorMessage(err, "Unable to load pending laboratory tests."));
 
         } finally {
 
@@ -87,8 +80,7 @@ const PendingTests = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to start test processing"
+                getErrorMessage(error, "Unable to start test processing")
             );
 
         }
@@ -268,6 +260,12 @@ const PendingTests = () => {
 
                 </div>
 
+                {error && (
+                    <div className="lab-empty" style={{ color: "#b91c1c" }}>
+                        {error}
+                    </div>
+                )}
+
                 {/* Loading */}
 
                 {loading ? (
@@ -331,6 +329,14 @@ const PendingTests = () => {
 
                                     <th>
                                         Category
+                                    </th>
+
+                                    <th>
+                                        Priority
+                                    </th>
+
+                                    <th>
+                                        Clinical Reason
                                     </th>
 
                                     <th>
@@ -408,6 +414,26 @@ const PendingTests = () => {
 
                                                 </span>
 
+                                            </td>
+
+                                            {/* Priority */}
+
+                                            <td>
+                                                <span
+                                                    className={`status-badge ${
+                                                        String(test.priority || "").toUpperCase() === "URGENT"
+                                                            ? "pending"
+                                                            : "completed"
+                                                    }`}
+                                                >
+                                                    {test.priority || "NORMAL"}
+                                                </span>
+                                            </td>
+
+                                            {/* Clinical Reason */}
+
+                                            <td>
+                                                {test.clinicalReason || "-"}
                                             </td>
 
                                             {/* Status */}

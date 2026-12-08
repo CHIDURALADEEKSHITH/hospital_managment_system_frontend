@@ -1,17 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./doctor.css";
 
 const Consultation = () => {
 
     const navigate = useNavigate();
 
-    // Get both Patient ID and Appointment ID from URL
-    const { patientId, appointmentId } = useParams();
+    // Get optional Patient ID and Appointment ID from URL
+    const { patientId: routePatientId, appointmentId: routeAppointmentId } = useParams();
 
     const { user } = useAuth();
+    const today = getLocalDateString();
+
+    const [appointments, setAppointments] = useState([]);
+    const [selectedAppointmentId, setSelectedAppointmentId] = useState(
+        routeAppointmentId || ""
+    );
+
+    const [existingConsultationId, setExistingConsultationId] = useState(null);
+    const [latestVitals, setLatestVitals] = useState(null);
+    const [vitalsLoading, setVitalsLoading] = useState(false);
+    const [vitalsChecked, setVitalsChecked] = useState(false);
 
     const [formData, setFormData] = useState({
         symptoms: "",
@@ -26,6 +37,117 @@ const Consultation = () => {
     const [message, setMessage] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
+
+    useEffect(() => {
+        if (routeAppointmentId) {
+            setSelectedAppointmentId(String(routeAppointmentId));
+        }
+    }, [routeAppointmentId]);
+
+    useEffect(() => {
+        if (!user?.userId) return;
+        const fetchAppointments = async () => {
+            try {
+                const res = await api.get(`/doctor/${user.userId}/appointments`);
+                setAppointments(Array.isArray(res.data) ? res.data : []);
+            } catch (err) {
+                console.error("Failed loading doctor appointments:", err);
+                setAppointments([]);
+            }
+        };
+        fetchAppointments();
+    }, [user?.userId]);
+
+    const activeAppointment = appointments.find(
+        (appt) => String(appt.id) === String(selectedAppointmentId)
+    );
+
+    const activePatientId =
+        routePatientId ||
+        activeAppointment?.patient?.id ||
+        activeAppointment?.patientId ||
+        "";
+
+    const activeAppointmentId =
+        routeAppointmentId || selectedAppointmentId || "";
+
+    useEffect(() => {
+        if (!activeAppointmentId) {
+            setExistingConsultationId(null);
+            setLatestVitals(null);
+            setVitalsChecked(false);
+            return;
+        }
+
+        const loadExistingConsultationAndVitals = async () => {
+            setVitalsLoading(true);
+            setVitalsChecked(false);
+            try {
+                const consultRes = await api.get(
+                    `/doctor/consultation/appointment/${activeAppointmentId}`
+                );
+                const c = consultRes.data;
+                if (c && c.id) {
+                    setExistingConsultationId(c.id);
+                    const rec = c.admissionRecommended
+                        ? "ADMISSION"
+                        : c.operationRecommended
+                        ? "OPERATION"
+                        : c.dischargeRecommended
+                        ? "DISCHARGE"
+                        : "NONE";
+                    setFormData({
+                        symptoms: c.symptoms || "",
+                        examination: c.examination || "",
+                        diagnosis: c.diagnosis || "",
+                        clinicalNotes: c.clinicalNotes || "",
+                        treatmentPlan: c.treatmentPlan || "",
+                        followUpDate: c.followUpDate
+                            ? String(c.followUpDate).slice(0, 10)
+                            : "",
+                        recommendation: rec
+                    });
+                } else {
+                    setExistingConsultationId(null);
+                }
+            } catch {
+                setExistingConsultationId(null);
+            }
+
+            try {
+                const vitalsRes = await api.get(
+                    `/doctor/appointment/${activeAppointmentId}/vitals`
+                );
+                const list = Array.isArray(vitalsRes.data) ? vitalsRes.data : [];
+                setLatestVitals(list[0] || null);
+            } catch {
+                setLatestVitals(null);
+            } finally {
+                setVitalsLoading(false);
+                setVitalsChecked(true);
+            }
+        };
+
+        loadExistingConsultationAndVitals();
+    }, [activeAppointmentId]);
+
+    const handleAppointmentChange = (e) => {
+        const apptId = e.target.value;
+        setSelectedAppointmentId(apptId);
+        setMessage("");
+        setError("");
+        setExistingConsultationId(null);
+        setLatestVitals(null);
+        setFormData({
+            symptoms: "",
+            examination: "",
+            diagnosis: "",
+            clinicalNotes: "",
+            treatmentPlan: "",
+            followUpDate: "",
+            recommendation: ""
+        });
+    };
 
 
     // Handle form input changes
@@ -48,14 +170,13 @@ const Consultation = () => {
         setMessage("");
         setError("");
 
-        // Basic validation
-        if (!patientId) {
-            setError("Patient ID is missing.");
+        if (!activePatientId) {
+            setError("Please select a patient appointment first.");
             return;
         }
 
-        if (!appointmentId) {
-            setError("Appointment ID is missing.");
+        if (!activeAppointmentId) {
+            setError("Please select an appointment.");
             return;
         }
 
@@ -64,88 +185,51 @@ const Consultation = () => {
             return;
         }
 
+        if (!latestVitals) {
+            setError("Vitals are not available for this appointment yet. Nurse must record vitals before consultation.");
+            return;
+        }
+
         try {
 
             setLoading(true);
 
-            /*
-             * IMPORTANT:
-             * We are sending the appointment ID here.
-             *
-             * This creates the relationship:
-             *
-             * Appointment
-             *      ↓
-             * Consultation
-             *      ↓
-             * Prescription
-             */
+            const rec = (formData.recommendation || "NONE").toUpperCase();
 
             const data = {
-
                 doctor: {
                     id: Number(user.userId)
                 },
-
                 patient: {
-                    id: Number(patientId)
+                    id: Number(activePatientId)
                 },
-
                 appointment: {
-                    id: Number(appointmentId)
+                    id: Number(activeAppointmentId)
                 },
-
                 symptoms: formData.symptoms,
-
                 examination: formData.examination,
-
                 diagnosis: formData.diagnosis,
-
                 clinicalNotes: formData.clinicalNotes,
-
                 treatmentPlan: formData.treatmentPlan,
-
-                followUpDate:
-                    formData.followUpDate || null,
-
-                recommendation:
-                    formData.recommendation
+                followUpDate: formData.followUpDate || null,
+                recommendation: rec,
+                admissionRecommended: rec === "ADMISSION",
+                operationRecommended: rec === "OPERATION",
+                dischargeRecommended: rec === "DISCHARGE"
             };
 
-
-            console.log(
-                "Saving consultation:",
-                data
-            );
-
-
-            /*
-             * Send consultation to backend
-             */
-            await api.post(
-                "/doctor/consultation",
-                data
-            );
-
+            const res = await api.post("/doctor/consultation", data);
+            if (res.data?.id) {
+                setExistingConsultationId(res.data.id);
+            }
 
             setMessage(
-                "Consultation has been saved successfully."
+                rec === "OPERATION"
+                    ? "Consultation saved and Surgery request queued automatically."
+                    : existingConsultationId
+                    ? "Consultation has been updated successfully."
+                    : "Consultation has been saved successfully."
             );
-
-
-            /*
-             * Clear form after successful save
-             */
-            setFormData({
-                symptoms: "",
-                examination: "",
-                diagnosis: "",
-                clinicalNotes: "",
-                treatmentPlan: "",
-                followUpDate: "",
-                recommendation: ""
-            });
-
 
         } catch (err) {
 
@@ -155,8 +239,7 @@ const Consultation = () => {
             );
 
             setError(
-                err.response?.data ||
-                "Unable to save consultation."
+                getErrorMessage(err, "Unable to save consultation.")
             );
 
         } finally {
@@ -216,11 +299,13 @@ const Consultation = () => {
                     <div>
 
                         <span>
-                            Patient ID
+                            Patient
                         </span>
 
                         <strong>
-                            {patientId || "-"}
+                            {activeAppointment?.patient?.fullName
+                                ? `${activeAppointment.patient.fullName} (ID: ${activePatientId})`
+                                : activePatientId || "Not selected"}
                         </strong>
 
                     </div>
@@ -233,12 +318,60 @@ const Consultation = () => {
                         </span>
 
                         <strong>
-                            {appointmentId || "-"}
+                            {activeAppointmentId || "-"}
                         </strong>
 
                     </div>
 
                 </div>
+
+                {!routeAppointmentId && (
+                    <div className="doctor-form-group" style={{ marginBottom: "20px" }}>
+                        <label>Select Patient Appointment</label>
+                        <select
+                            value={selectedAppointmentId}
+                            onChange={handleAppointmentChange}
+                        >
+                            <option value="">Choose an appointment to consult</option>
+                            {appointments.map((appt) => (
+                                <option key={appt.id} value={appt.id}>
+                                    {appt.patient?.fullName || `Patient ${appt.patient?.id}`} —{" "}
+                                    {appt.appointmentDate} {appt.appointmentTime} ({appt.status})
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                )}
+
+                {activeAppointmentId && vitalsLoading && (
+                    <div className="doctor-loading" style={{ marginBottom: "20px" }}>
+                        Checking patient vitals for this appointment...
+                    </div>
+                )}
+
+                {activeAppointmentId && vitalsChecked && !vitalsLoading && !latestVitals && (
+                    <div className="doctor-error" style={{ marginBottom: "20px" }}>
+                        Vitals are not available for this appointment yet. Please ask the nurse to record patient vitals before starting consultation.
+                    </div>
+                )}
+
+                {latestVitals && (
+                    <div
+                        className="consultation-patient-banner"
+                        style={{ marginBottom: "20px", background: "#f4fbf9" }}
+                    >
+                        <div className="consultation-patient-icon">❤️</div>
+                        <div>
+                            <span>Latest Nurse Vitals</span>
+                            <strong>
+                                BP: {latestVitals.bloodPressure || "-"} | Temp:{" "}
+                                {latestVitals.temperature || "-"} | Pulse:{" "}
+                                {latestVitals.pulse ?? latestVitals.pulseRate ?? latestVitals.heartRate ?? "-"} | SpO2:{" "}
+                                {latestVitals.spo2 ?? latestVitals.oxygenSaturation ?? "-"}
+                            </strong>
+                        </div>
+                    </div>
+                )}
 
 
                 {/* ================= SUCCESS MESSAGE ================= */}
@@ -385,6 +518,7 @@ const Consultation = () => {
                             <input
                                 type="date"
                                 name="followUpDate"
+                                min={today}
                                 value={formData.followUpDate}
                                 onChange={handleChange}
                             />
@@ -428,6 +562,12 @@ const Consultation = () => {
 
                             </select>
 
+                            {formData.recommendation === "ADMISSION" && (
+                                <small style={{ display: "block", marginTop: "6px", color: "#0369a1", fontWeight: 600 }}>
+                                    ✓ Saving this consultation will add the patient to Receptionist → Doctor Recommended Admissions.
+                                </small>
+                            )}
+
                         </div>
 
                     </div>
@@ -435,18 +575,56 @@ const Consultation = () => {
 
                     {/* ================= SAVE BUTTON ================= */}
 
-                    <button
-                        type="submit"
-                        className="doctor-primary-button"
-                        disabled={loading}
-                    >
+                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", alignItems: "center" }}>
+                        <button
+                            type="submit"
+                            className="doctor-primary-button"
+                            disabled={loading || !activeAppointmentId || vitalsLoading || !latestVitals}
+                        >
 
-                        {loading
-                            ? "Saving Consultation..."
-                            : "Save Consultation"
-                        }
+                            {loading
+                                ? "Saving Consultation..."
+                                : existingConsultationId
+                                ? "Update Consultation"
+                                : "Save Consultation"
+                            }
 
-                    </button>
+                        </button>
+
+                        {activePatientId && activeAppointmentId && (
+                            <>
+                                <button
+                                    type="button"
+                                    className="doctor-secondary-button"
+                                    onClick={() =>
+                                        navigate(
+                                            `/doctor/prescriptions/${activePatientId}/${activeAppointmentId}`
+                                        )
+                                    }
+                                >
+                                    💊 Prescriptions
+                                </button>
+                                <button
+                                    type="button"
+                                    className="doctor-secondary-button"
+                                    onClick={() =>
+                                        navigate(
+                                            `/doctor/lab-orders/${activePatientId}/${activeAppointmentId}`
+                                        )
+                                    }
+                                >
+                                    🧪 Lab Orders
+                                </button>
+                                <button
+                                    type="button"
+                                    className="doctor-secondary-button"
+                                    onClick={() => navigate("/doctor/surgeries")}
+                                >
+                                    🏥 Surgeries
+                                </button>
+                            </>
+                        )}
+                    </div>
 
                 </form>
 

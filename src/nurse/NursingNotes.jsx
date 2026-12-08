@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./nurse.css";
 
 const NursingNotes = () => {
@@ -21,6 +21,8 @@ const NursingNotes = () => {
 
     const [noteType, setNoteType] = useState("GENERAL");
     const [note, setNote] = useState("");
+    const [patientNotes, setPatientNotes] = useState([]);
+    const [notesLoading, setNotesLoading] = useState(false);
 
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
@@ -29,6 +31,14 @@ const NursingNotes = () => {
     useEffect(() => {
         loadPatients();
     }, []);
+
+    useEffect(() => {
+        if (selectedPatient) {
+            loadPatientNotes(selectedPatient);
+        } else {
+            setPatientNotes([]);
+        }
+    }, [selectedPatient]);
 
     const loadPatients = async () => {
         try {
@@ -39,6 +49,18 @@ const NursingNotes = () => {
             setPatients(data);
         } catch (err) {
             console.error(err);
+        }
+    };
+
+    const loadPatientNotes = async (patientId) => {
+        try {
+            setNotesLoading(true);
+            const res = await api.get(`/nurse/patient/${patientId}/notes`);
+            setPatientNotes(Array.isArray(res.data) ? res.data : []);
+        } catch {
+            setPatientNotes([]);
+        } finally {
+            setNotesLoading(false);
         }
     };
 
@@ -65,25 +87,17 @@ const NursingNotes = () => {
                 nurseId: nurseId,
                 patientId: Number(selectedPatient),
                 noteType: noteType,
-                note: note
+                note: note.trim()
             };
 
             await api.post("/nurse/notes", data);
 
             setMessage("Nursing note added successfully.");
             setNote("");
+            await loadPatientNotes(selectedPatient);
         } catch (err) {
             console.error(err);
-
-            if (err.response?.data) {
-                setError(
-                    typeof err.response.data === "string"
-                        ? err.response.data
-                        : "Unable to save nursing note."
-                );
-            } else {
-                setError("Unable to save nursing note.");
-            }
+            setError(getErrorMessage(err, "Unable to save nursing note."));
         } finally {
             setLoading(false);
         }
@@ -130,10 +144,15 @@ const NursingNotes = () => {
                         Nursing Notes
                     </button>
 
+                    <button onClick={() => navigate("/nurse/profile")}>
+                        <span>👤</span>
+                        My Profile
+                    </button>
+
                 </nav>
 
                 <button className="nurse-logout" onClick={logout}>
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -298,6 +317,46 @@ const NursingNotes = () => {
                     </form>
 
                 </section>
+
+                {selectedPatient && (
+                    <section className="nurse-section" style={{ marginTop: "20px" }}>
+                        <div className="section-heading">
+                            <div>
+                                <h2>Patient Nursing Notes Timeline ({patientNotes.length})</h2>
+                                <p>Previously recorded observations and nursing actions</p>
+                            </div>
+                        </div>
+
+                        {notesLoading ? (
+                            <div className="nurse-empty">Loading notes...</div>
+                        ) : patientNotes.length === 0 ? (
+                            <div className="nurse-empty">No nursing notes recorded for this patient yet.</div>
+                        ) : (
+                            <div className="nurse-table-container">
+                                <table className="nurse-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Date & Time</th>
+                                            <th>Category</th>
+                                            <th>Nurse</th>
+                                            <th>Observation Note</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {patientNotes.map((n) => (
+                                            <tr key={n.id}>
+                                                <td>{n.createdAt ? new Date(n.createdAt).toLocaleString("en-IN") : "-"}</td>
+                                                <td><span className="status-badge">{n.noteType || "GENERAL"}</span></td>
+                                                <td>{n.nurse?.fullName || "-"}</td>
+                                                <td>{n.note}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                )}
 
             </main>
 

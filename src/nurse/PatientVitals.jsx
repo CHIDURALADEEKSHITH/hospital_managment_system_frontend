@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./nurse.css";
 
 const PatientVitals = () => {
@@ -170,7 +170,22 @@ const PatientVitals = () => {
             );
 
 
-            setAppointments(data);
+            const rankAppt = (appt) => {
+                const st = String(appt?.status || "PENDING").toUpperCase();
+                if (appt?.patientVerified && (st === "CONFIRMED" || st === "CHECKED_IN")) return 0;
+                if (st === "CONFIRMED" || st === "CHECKED_IN") return 1;
+                if (st === "PENDING") return 2;
+                if (st === "COMPLETED") return 3;
+                return 4;
+            };
+
+            const sortedData = [...data].sort((a, b) => {
+                const rankDiff = rankAppt(a) - rankAppt(b);
+                if (rankDiff !== 0) return rankDiff;
+                return Number(b.id || 0) - Number(a.id || 0);
+            });
+
+            setAppointments(sortedData);
 
 
             // =================================================
@@ -494,6 +509,15 @@ const PatientVitals = () => {
 
         }
 
+        const currentApptObj = appointments.find(
+            (a) => String(a.id) === String(selectedAppointment)
+        );
+        const gate = getVitalsGateState(currentApptObj);
+        if (!gate.ready) {
+            setError(gate.message);
+            return;
+        }
+
 
         try {
 
@@ -606,25 +630,7 @@ const PatientVitals = () => {
             );
 
 
-            if (err.response?.data) {
-
-                setError(
-
-                    typeof err.response.data === "string"
-
-                        ? err.response.data
-
-                        : "Unable to save patient vitals."
-
-                );
-
-            } else {
-
-                setError(
-                    "Unable to save patient vitals."
-                );
-
-            }
+            setError(getErrorMessage(err, "Unable to save patient vitals."));
 
         } finally {
 
@@ -654,6 +660,46 @@ const PatientVitals = () => {
 
 
     // =========================================================
+    // APPOINTMENT VITALS GATE HELPER
+    // =========================================================
+
+    const getVitalsGateState = (appt) => {
+        if (!appt) {
+            return { ready: false, message: "Please select an appointment." };
+        }
+        const st = String(appt.status || "PENDING").toUpperCase();
+        if (st === "CANCELLED" || st === "NO_SHOW") {
+            return {
+                ready: false,
+                message: `This appointment is ${st.replace("_", " ")}. Vitals cannot be recorded for closed appointments — please select a Confirmed or Checked-In appointment.`
+            };
+        }
+        if (st === "COMPLETED") {
+            return {
+                ready: false,
+                message: "This appointment is already completed. Please select an active Confirmed or Checked-In appointment to record vitals."
+            };
+        }
+        if (!appt.patientVerified) {
+            return {
+                ready: false,
+                message: "Appointment verification has not been done by the patient yet. Vitals cannot be entered until patient verifies and receptionist confirms."
+            };
+        }
+        if (st !== "CONFIRMED" && st !== "CHECKED_IN") {
+            return {
+                ready: false,
+                message: `Patient verified this appointment, but Receptionist confirmation is still pending (Status: ${st}).`
+            };
+        }
+        return {
+            ready: true,
+            message: "Appointment verification & confirmation has been done. Ready to record vitals."
+        };
+    };
+
+
+    // =========================================================
     // FORMAT APPOINTMENT
     // =========================================================
 
@@ -677,15 +723,26 @@ const PatientVitals = () => {
                 : "";
 
 
-        const status =
-            appointment.status ||
-            "PENDING";
+        const status = String(
+            appointment.status || "PENDING"
+        ).toUpperCase();
+
+        const statusLabel =
+            appointment.patientVerified && (status === "CONFIRMED" || status === "CHECKED_IN")
+                ? `${status} ✓ Ready`
+                : status === "CANCELLED" || status === "NO_SHOW"
+                    ? `${status} (Closed)`
+                    : status === "PENDING"
+                        ? appointment.patientVerified
+                            ? "PENDING (Needs Confirm)"
+                            : "PENDING (Unverified)"
+                        : status;
 
 
         return `${appointment.appointmentId ||
             `Appointment #${appointment.id}`
             } | ${date}${time ? ` | ${time}` : ""
-            } | ${status}`;
+            } | ${statusLabel}`;
 
     };
 
@@ -787,6 +844,21 @@ const PatientVitals = () => {
                     </button>
 
 
+                    <button
+                        onClick={() =>
+                            navigate("/nurse/profile")
+                        }
+                    >
+
+                        <span>
+                            👤
+                        </span>
+
+                        My Profile
+
+                    </button>
+
+
                 </nav>
 
 
@@ -795,7 +867,7 @@ const PatientVitals = () => {
                     onClick={logout}
                 >
 
-                    ⇥ Logout
+                    Logout
 
                 </button>
 
@@ -1322,6 +1394,26 @@ const PatientVitals = () => {
 
 
                         {/* =================================================
+                            APPOINTMENT VERIFICATION GATE BANNER
+                        ================================================= */}
+
+                        {(() => {
+                            const selectedApptObj = appointments.find(
+                                (a) => String(a.id) === String(selectedAppointment)
+                            );
+                            if (!selectedApptObj) return null;
+                            const gate = getVitalsGateState(selectedApptObj);
+                            return (
+                                <div
+                                    className={gate.ready ? "success-message" : "error-message"}
+                                    style={{ marginBottom: "16px" }}
+                                >
+                                    {gate.message}
+                                </div>
+                            );
+                        })()}
+
+                        {/* =================================================
                             ACTIONS
                         ================================================= */}
 
@@ -1344,13 +1436,20 @@ const PatientVitals = () => {
                             <button
                                 type="submit"
                                 className="primary-btn"
-                                disabled={
-                                    loading ||
-                                    loadingAppointments ||
-                                    loadingVitals ||
-                                    !selectedPatient ||
-                                    !selectedAppointment
-                                }
+                                disabled={(() => {
+                                    const selectedApptObj = appointments.find(
+                                        (a) => String(a.id) === String(selectedAppointment)
+                                    );
+                                    const gate = getVitalsGateState(selectedApptObj);
+                                    return (
+                                        loading ||
+                                        loadingAppointments ||
+                                        loadingVitals ||
+                                        !selectedPatient ||
+                                        !selectedAppointment ||
+                                        !gate.ready
+                                    );
+                                })()}
                             >
 
                                 {loading

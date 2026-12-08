@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./receptionist.css";
 
 const Admissions = () => {
@@ -48,17 +48,59 @@ const Admissions = () => {
     // =========================================================
 
     const [admissionDate, setAdmissionDate] =
-        useState(
-            new Date().toLocaleDateString(
-                "en-CA"
-            )
-        );
+        useState(getLocalDateString());
 
     const [reason, setReason] =
         useState("");
 
+    const [recommendedWard, setRecommendedWard] = useState("");
+    const [isEmergencyAdmission, setIsEmergencyAdmission] = useState(false);
+    const [emergencyDoctorId, setEmergencyDoctorId] = useState("");
+
+    const [selectedNurseId, setSelectedNurseId] = useState("");
+    const [nurses, setNurses] = useState([]);
+    const [doctors, setDoctors] = useState([]);
+    const [allAdmissions, setAllAdmissions] = useState([]);
+    const [recommendedAdmissions, setRecommendedAdmissions] = useState([]);
+    const [recommendedDischarges, setRecommendedDischarges] = useState([]);
+    const [surgeries, setSurgeries] = useState([]);
+    const [schedulingSurgeryId, setSchedulingSurgeryId] = useState(null);
+    const [surgeryScheduleForm, setSurgeryScheduleForm] = useState({
+        scheduledDate: "",
+        scheduledTime: "",
+        operationTheater: "",
+        estimatedCost: "",
+        status: "SCHEDULED"
+    });
+
     const [saving, setSaving] =
         useState(false);
+
+    const loadOperationalQueues = async () => {
+        try {
+            const [nurseRes, doctorRes, admRes, recAdmRes, recDisRes, surgRes] = await Promise.allSettled([
+                api.get("/receptionist/nurses"),
+                api.get("/receptionist/doctors"),
+                api.get("/receptionist/admissions"),
+                api.get("/receptionist/recommended-admissions"),
+                api.get("/receptionist/recommended-discharges"),
+                api.get("/receptionist/surgeries")
+            ]);
+
+            setNurses(nurseRes.status === "fulfilled" && Array.isArray(nurseRes.value.data) ? nurseRes.value.data : []);
+            setDoctors(doctorRes.status === "fulfilled" && Array.isArray(doctorRes.value.data) ? doctorRes.value.data : []);
+            setAllAdmissions(admRes.status === "fulfilled" && Array.isArray(admRes.value.data) ? admRes.value.data : []);
+            setRecommendedAdmissions(recAdmRes.status === "fulfilled" && Array.isArray(recAdmRes.value.data) ? recAdmRes.value.data : []);
+            setRecommendedDischarges(recDisRes.status === "fulfilled" && Array.isArray(recDisRes.value.data) ? recDisRes.value.data : []);
+            setSurgeries(surgRes.status === "fulfilled" && Array.isArray(surgRes.value.data) ? surgRes.value.data : []);
+        } catch (err) {
+            console.error("Failed loading queues:", err);
+        }
+    };
+
+    useEffect(() => {
+        loadOperationalQueues();
+    }, []);
 
     // =========================================================
     // MESSAGES
@@ -97,40 +139,16 @@ const Admissions = () => {
 
             let response;
 
-            // -------------------------------------------------
-            // UHID
-            // -------------------------------------------------
-
-            if (
-                value
-                    .toUpperCase()
-                    .startsWith("UHID")
-            ) {
-
-                response =
-                    await api.get(
-                        `/receptionist/patient/uhid/${value}`
-                    );
-
-            } else if (
-                /^\d+$/.test(value)
-            ) {
-
-                // Patient ID is numeric.
-                // Try UHID form because existing
-                // receptionist backend exposes UHID.
-                response =
-                    await api.get(
-                        `/receptionist/patient/uhid/UHID${value}`
-                    );
-
+            if (/^\d{10}$/.test(value)) {
+                response = await api.get(`/receptionist/patient/mobile/${encodeURIComponent(value)}`);
+            } else if (/^\d+$/.test(value)) {
+                try {
+                    response = await api.get(`/receptionist/patient/${encodeURIComponent(value)}`);
+                } catch {
+                    response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(value)}`);
+                }
             } else {
-
-                response =
-                    await api.get(
-                        `/receptionist/patient/uhid/${value}`
-                    );
-
+                response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(value)}`);
             }
 
             const foundPatient =
@@ -273,143 +291,95 @@ const Admissions = () => {
     // CREATE ADMISSION
     // =========================================================
 
-    const createAdmission = async (
-        e
-    ) => {
+    const selectedAppointmentHasRecommendation = Boolean(
+        selectedAppointment &&
+            recommendedAdmissions.some(
+                (rec) => String(rec.appointment?.id) === String(selectedAppointment.id)
+            )
+    );
 
+    const createAdmission = async (e) => {
         e.preventDefault();
 
         setMessage("");
         setError("");
 
         if (!patient) {
-
-            setError(
-                "Please select a patient."
-            );
-
+            setError("Please select a patient.");
             return;
         }
 
-        if (!selectedAppointment) {
+        if (!isEmergencyAdmission && !selectedAppointment) {
+            setError("Please select a doctor-recommended appointment, or mark this as an Emergency Admission.");
+            return;
+        }
 
+        if (!isEmergencyAdmission && !selectedAppointmentHasRecommendation) {
             setError(
-                "Please select an appointment."
+                "Doctor has not recommended admission for this appointment. Choose from Doctor Recommended Admissions or enable Emergency / Direct Admission."
             );
+            return;
+        }
 
+        const resolvedDoctorId =
+            selectedAppointment?.doctor?.id ||
+            (isEmergencyAdmission && emergencyDoctorId ? Number(emergencyDoctorId) : null);
+
+        if (!resolvedDoctorId) {
+            setError("Please select an attending doctor for the admission.");
             return;
         }
 
         if (!reason.trim()) {
-
             setError(
-                "Please enter the admission reason."
+                isEmergencyAdmission
+                    ? "Please enter the emergency admission reason."
+                    : "Please enter the admission reason."
             );
-
             return;
         }
 
         try {
-
             setSaving(true);
 
-            // =================================================
-            // IMPORTANT
-            //
-            // Admission is now connected directly
-            // to this appointment.
-            // =================================================
-
             const admissionData = {
-
                 patient: {
-                    id: Number(
-                        patient.id
-                    )
+                    id: Number(patient.id)
                 },
-
-                doctor:
-                    selectedAppointment.doctor
-                        ? {
-                              id: Number(
-                                  selectedAppointment
-                                      .doctor
-                                      .id
-                              )
-                          }
-                        : null,
-
-                appointment: {
-                    id: Number(
-                        selectedAppointment.id
-                    )
+                doctor: {
+                    id: Number(resolvedDoctorId)
                 },
-
-                admissionDate:
-                    admissionDate,
-
-                reason:
-                    reason,
-
-                status:
-                    "ADMITTED"
+                appointment: selectedAppointment
+                    ? { id: Number(selectedAppointment.id) }
+                    : null,
+                assignedNurse: selectedNurseId
+                    ? { id: Number(selectedNurseId) }
+                    : null,
+                admissionDate,
+                admissionType: isEmergencyAdmission ? "EMERGENCY" : "RECOMMENDED",
+                recommendedWard: recommendedWard.trim() || null,
+                reason: reason.trim(),
+                status: "ADMITTED"
             };
 
-            console.log(
-                "Creating admission:",
-                admissionData
-            );
-
-            const response =
-                await api.post(
-                    "/receptionist/admission",
-                    admissionData
-                );
-
-            console.log(
-                "Admission created:",
-                response.data
-            );
+            const response = await api.post("/receptionist/admission", admissionData);
 
             setMessage(
-                `Admission #${response.data.id} created successfully for appointment ${selectedAppointment.appointmentId}.`
+                `${isEmergencyAdmission ? "Emergency admission" : "Admission"} #${response.data.id} created successfully for ${patient.fullName || `Patient #${patient.id}`}.`
             );
 
             setReason("");
-
+            setRecommendedWard("");
+            setSelectedNurseId("");
+            setEmergencyDoctorId("");
+            setIsEmergencyAdmission(false);
+            setSelectedAppointment(null);
+            await loadOperationalQueues();
         } catch (err) {
-
-            console.error(
-                "Admission creation failed:",
-                err
-            );
-
-            console.error(
-                "Backend response:",
-                err.response?.data
-            );
-
-            if (
-                typeof err.response?.data ===
-                "string"
-            ) {
-
-                setError(
-                    err.response.data
-                );
-
-            } else {
-
-                setError(
-                    "Unable to create admission."
-                );
-
-            }
-
+            console.error("Admission creation failed:", err);
+            setError(getErrorMessage(err, "Unable to create admission."));
         } finally {
-
             setSaving(false);
-
         }
     };
 
@@ -428,6 +398,84 @@ const Admissions = () => {
     // =========================================================
     // PAGE
     // =========================================================
+
+    const selectRecommendedAdmission = async (consultation) => {
+        setMessage("");
+        setError("");
+        const p = consultation.patient;
+        const appt = consultation.appointment;
+        if (!p?.id) return;
+        setIsEmergencyAdmission(false);
+        setEmergencyDoctorId("");
+        setPatient(p);
+        setPatientSearch(p.uhid || String(p.id));
+        await loadAppointments(p.id);
+        if (appt) {
+            setSelectedAppointment(appt);
+        }
+        setReason(
+            consultation.diagnosis
+                ? `Doctor Recommended Admission — ${consultation.diagnosis}`
+                : "Doctor Recommended Admission"
+        );
+    };
+
+    const assignNurse = async (admissionId, nurseId) => {
+        if (!nurseId) return;
+        setMessage("");
+        setError("");
+        try {
+            await api.put(`/receptionist/admission/${admissionId}/assign-nurse/${nurseId}`);
+            setMessage(`Nurse assigned to Admission #${admissionId}.`);
+            await loadOperationalQueues();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to assign nurse."));
+        }
+    };
+
+    const handleDischarge = async (admissionId) => {
+        setMessage("");
+        setError("");
+        try {
+            await api.put(`/receptionist/admission/${admissionId}/discharge`);
+            setMessage(`Admission #${admissionId} discharged successfully and bed released.`);
+            await loadOperationalQueues();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to discharge patient."));
+        }
+    };
+
+    const startSurgerySchedule = (surgery) => {
+        setSchedulingSurgeryId(surgery.id);
+        setSurgeryScheduleForm({
+            scheduledDate: surgery.scheduledDate || getLocalDateString(),
+            scheduledTime: surgery.scheduledTime || "10:00",
+            operationTheater: surgery.operationTheater || "OT-1",
+            estimatedCost: surgery.estimatedCost != null ? String(surgery.estimatedCost) : "15000",
+            status: "SCHEDULED"
+        });
+    };
+
+    const saveSurgerySchedule = async (e) => {
+        e.preventDefault();
+        if (!schedulingSurgeryId) return;
+        setMessage("");
+        setError("");
+        try {
+            await api.put(`/receptionist/surgery/${schedulingSurgeryId}/schedule`, {
+                scheduledDate: surgeryScheduleForm.scheduledDate,
+                scheduledTime: surgeryScheduleForm.scheduledTime,
+                operationTheater: surgeryScheduleForm.operationTheater,
+                estimatedCost: Number(surgeryScheduleForm.estimatedCost || 0),
+                status: surgeryScheduleForm.status
+            });
+            setMessage(`Surgery #${schedulingSurgeryId} scheduled successfully.`);
+            setSchedulingSurgeryId(null);
+            await loadOperationalQueues();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to schedule surgery."));
+        }
+    };
 
     return (
 
@@ -515,6 +563,17 @@ const Admissions = () => {
                     <button
                         onClick={() =>
                             navigate(
+                                "/receptionist/discharge"
+                            )
+                        }
+                    >
+                        <span>🚪</span>
+                        Discharge
+                    </button>
+
+                    <button
+                        onClick={() =>
+                            navigate(
                                 "/receptionist/billing"
                             )
                         }
@@ -523,13 +582,24 @@ const Admissions = () => {
                         Billing
                     </button>
 
+                    <button
+                        onClick={() =>
+                            navigate(
+                                "/receptionist/profile"
+                            )
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
+                    </button>
+
                 </nav>
 
                 <button
                     className="receptionist-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -584,6 +654,58 @@ const Admissions = () => {
                     </div>
 
                 )}
+
+                {/* =================================================
+                    DOCTOR RECOMMENDED ADMISSIONS QUEUE (NORMAL FLOW)
+                ================================================= */}
+
+                <section className="receptionist-form-card" style={{ marginBottom: "24px" }}>
+                    <div className="receptionist-form-heading">
+                        <h2>Doctor Recommended Admissions ({recommendedAdmissions.length})</h2>
+                        <p>
+                            Consultations where the doctor recommended inpatient admission. Select one to admit directly.
+                        </p>
+                    </div>
+
+                    {recommendedAdmissions.length === 0 ? (
+                        <p style={{ color: "#647481", fontSize: "13px" }}>
+                            No pending doctor admission recommendations.
+                        </p>
+                    ) : (
+                        <div className="receptionist-table-wrapper">
+                            <table className="receptionist-table">
+                                <thead>
+                                    <tr>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Diagnosis</th>
+                                        <th>Appointment</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {recommendedAdmissions.map((rec) => (
+                                        <tr key={rec.id}>
+                                            <td><strong>{rec.patient?.fullName || `Patient ${rec.patient?.id}`}</strong></td>
+                                            <td>{rec.doctor?.fullName || "-"}</td>
+                                            <td>{rec.diagnosis || "-"}</td>
+                                            <td>{rec.appointment?.appointmentId || rec.appointment?.id || "-"}</td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="receptionist-small-btn"
+                                                    onClick={() => selectRecommendedAdmission(rec)}
+                                                >
+                                                    Select to Admit
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
 
                 {/* =================================================
                     1. SEARCH PATIENT
@@ -956,32 +1078,111 @@ const Admissions = () => {
 
                 )}
 
+                {/* EMERGENCY EXCEPTION TOGGLE */}
+                {patient && (
+                    <section
+                        className="receptionist-form-card"
+                        style={{
+                            borderLeft: isEmergencyAdmission ? "4px solid #dc2626" : "4px solid #0284c7",
+                            background: isEmergencyAdmission ? "#fef2f2" : "#f8fafc"
+                        }}
+                    >
+                        <div
+                            style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "16px",
+                                flexWrap: "wrap"
+                            }}
+                        >
+                            <div>
+                                <strong style={{ color: isEmergencyAdmission ? "#991b1b" : "#0f172a" }}>
+                                    {isEmergencyAdmission
+                                        ? "Emergency / Direct Admission Mode Active"
+                                        : "Normal Admissions Require Doctor Recommendation"}
+                                </strong>
+                                <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#475569" }}>
+                                    {isEmergencyAdmission
+                                        ? "Use only for urgent ER / critical trauma cases arriving without a prior OPD doctor recommendation."
+                                        : "Pick a patient from Doctor Recommended Admissions above, or switch to Emergency Admission for critical walk-in emergencies."}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                className={
+                                    isEmergencyAdmission
+                                        ? "receptionist-secondary-btn"
+                                        : "receptionist-primary-btn"
+                                }
+                                style={
+                                    isEmergencyAdmission
+                                        ? {}
+                                        : { background: "#dc2626", borderColor: "#dc2626" }
+                                }
+                                onClick={() => {
+                                    setIsEmergencyAdmission((prev) => !prev);
+                                    setMessage("");
+                                    setError("");
+                                }}
+                            >
+                                {isEmergencyAdmission
+                                    ? "Return to Normal Recommended Flow"
+                                    : "Emergency / Direct Admission"}
+                            </button>
+                        </div>
+                    </section>
+                )}
+
                 {/* =================================================
                     3. CREATE ADMISSION
                 ================================================= */}
 
-                {selectedAppointment && (
+                {patient && (selectedAppointment || isEmergencyAdmission) && (
 
                     <section className="receptionist-form-card">
 
                         <div className="receptionist-form-heading">
 
                             <h2>
-                                3. Create Admission
+                                {isEmergencyAdmission
+                                    ? "3. Create Emergency / Direct Admission"
+                                    : "3. Create Admission"}
                             </h2>
 
                             <p>
-                                Admission will be created
-                                for appointment{" "}
-                                <strong>
-                                    {
-                                        selectedAppointment.appointmentId
-                                    }
-                                </strong>
-                                .
+                                {isEmergencyAdmission
+                                    ? `Direct emergency admission for ${patient.fullName || `Patient #${patient.id}`}.`
+                                    : (
+                                        <>
+                                            Admission will be created for appointment{" "}
+                                            <strong>{selectedAppointment?.appointmentId}</strong>.
+                                        </>
+                                    )}
                             </p>
 
                         </div>
+
+                        {!isEmergencyAdmission && (
+                            <div
+                                style={{
+                                    padding: "12px 14px",
+                                    borderRadius: "8px",
+                                    marginBottom: "16px",
+                                    fontSize: "13px",
+                                    fontWeight: 500,
+                                    background: selectedAppointmentHasRecommendation ? "#dcfce7" : "#fef3c7",
+                                    color: selectedAppointmentHasRecommendation ? "#166534" : "#92400e",
+                                    border: selectedAppointmentHasRecommendation
+                                        ? "1px solid #86efac"
+                                        : "1px solid #fcd34d"
+                                }}
+                            >
+                                {selectedAppointmentHasRecommendation
+                                    ? "✓ Doctor recommended inpatient admission for this consultation."
+                                    : "Doctor has not recommended admission for this appointment yet. Choose a doctor-recommended consultation above, or switch to Emergency / Direct Admission for urgent cases."}
+                            </div>
+                        )}
 
                         <form
                             onSubmit={
@@ -1002,8 +1203,8 @@ const Admissions = () => {
                                     <input
                                         value={
                                             selectedAppointment
-                                                .appointmentId ||
-                                            ""
+                                                ?.appointmentId ||
+                                            (isEmergencyAdmission ? "Emergency / Direct (No OPD Slot)" : "")
                                         }
                                         readOnly
                                     />
@@ -1013,18 +1214,29 @@ const Admissions = () => {
                                 <div className="receptionist-form-group">
 
                                     <label>
-                                        Doctor
+                                        Attending Doctor *
                                     </label>
 
-                                    <input
-                                        value={
-                                            selectedAppointment
-                                                .doctor
-                                                ?.fullName ||
-                                            ""
-                                        }
-                                        readOnly
-                                    />
+                                    {selectedAppointment?.doctor ? (
+                                        <input
+                                            value={selectedAppointment.doctor.fullName || ""}
+                                            readOnly
+                                        />
+                                    ) : (
+                                        <select
+                                            value={emergencyDoctorId}
+                                            onChange={(e) => setEmergencyDoctorId(e.target.value)}
+                                            required
+                                        >
+                                            <option value="">Select Attending Doctor</option>
+                                            {doctors.map((doc) => (
+                                                <option key={doc.id} value={doc.id}>
+                                                    {doc.fullName}
+                                                    {doc.specialization ? ` (${doc.specialization})` : ""}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    )}
 
                                 </div>
 
@@ -1052,14 +1264,31 @@ const Admissions = () => {
                                 <div className="receptionist-form-group">
 
                                     <label>
-                                        Status
+                                        Assign Nurse (Optional)
                                     </label>
 
-                                    <input
-                                        value="ADMITTED"
-                                        readOnly
-                                    />
+                                    <select
+                                        value={selectedNurseId}
+                                        onChange={(e) => setSelectedNurseId(e.target.value)}
+                                    >
+                                        <option value="">Assign nurse later</option>
+                                        {nurses.map((nurse) => (
+                                            <option key={nurse.id} value={nurse.id}>
+                                                {nurse.fullName} (ID: {nurse.id})
+                                            </option>
+                                        ))}
+                                    </select>
 
+                                </div>
+
+                                <div className="receptionist-form-group">
+                                    <label>Preferred / Emergency Ward (Optional)</label>
+                                    <input
+                                        type="text"
+                                        value={recommendedWard}
+                                        onChange={(e) => setRecommendedWard(e.target.value)}
+                                        placeholder={isEmergencyAdmission ? "e.g. Emergency / ICU" : "e.g. General Ward / ICU"}
+                                    />
                                 </div>
 
                             </div>
@@ -1069,7 +1298,7 @@ const Admissions = () => {
                             >
 
                                 <label>
-                                    Admission Reason
+                                    {isEmergencyAdmission ? "Emergency Admission Reason *" : "Admission Reason *"}
                                 </label>
 
                                 <textarea
@@ -1082,7 +1311,11 @@ const Admissions = () => {
                                             e.target.value
                                         )
                                     }
-                                    placeholder="Enter reason for admission..."
+                                    placeholder={
+                                        isEmergencyAdmission
+                                            ? "Enter urgent clinical reason for emergency admission..."
+                                            : "Enter reason for admission..."
+                                    }
                                     required
                                 />
 
@@ -1107,13 +1340,21 @@ const Admissions = () => {
                                 <button
                                     type="submit"
                                     className="receptionist-primary-btn"
+                                    style={
+                                        isEmergencyAdmission
+                                            ? { background: "#dc2626", borderColor: "#dc2626" }
+                                            : {}
+                                    }
                                     disabled={
-                                        saving
+                                        saving ||
+                                        (!isEmergencyAdmission && !selectedAppointmentHasRecommendation)
                                     }
                                 >
 
                                     {saving
                                         ? "Creating Admission..."
+                                        : isEmergencyAdmission
+                                        ? "Create Emergency Admission"
                                         : "Create Admission"}
 
                                 </button>
@@ -1125,6 +1366,296 @@ const Admissions = () => {
                     </section>
 
                 )}
+
+                {/* ACTIVE & PAST ADMISSIONS + NURSE ASSIGNMENT + DISCHARGE */}
+                <section className="receptionist-form-card" style={{ marginTop: "24px" }}>
+                    <div
+                        style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "12px",
+                            flexWrap: "wrap",
+                            marginBottom: "14px"
+                        }}
+                    >
+                        <div className="receptionist-form-heading" style={{ marginBottom: 0 }}>
+                            <h2>Hospital Admissions &amp; Nurse Assignment ({allAdmissions.length})</h2>
+                            <p>
+                                Assign ward nurses and track discharge readiness (full clearance &amp; billing queue available in Discharge Desk)
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            className="receptionist-secondary-btn"
+                            onClick={() => navigate("/receptionist/discharge")}
+                        >
+                            🚪 Open Discharge Desk
+                        </button>
+                    </div>
+
+                    {allAdmissions.length === 0 ? (
+                        <p style={{ color: "#647481", fontSize: "13px" }}>No admission records available.</p>
+                    ) : (
+                        <div className="receptionist-table-wrapper">
+                            <table className="receptionist-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Type</th>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Ward / Bed</th>
+                                        <th>Assigned Nurse</th>
+                                        <th>Discharge Clearance</th>
+                                        <th>Discharge Summary</th>
+                                        <th>Final Bill</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {allAdmissions.map((adm) => {
+                                        const hasDischargeRec =
+                                            Boolean(adm.dischargeRecommended) ||
+                                            recommendedDischarges.some(
+                                                (d) => String(d.id) === String(adm.id)
+                                            );
+                                        const hasSummary = Boolean(adm.dischargeSummaryReady);
+                                        const billingStatus = String(
+                                            adm.billingClearanceStatus || "NO_BILL"
+                                        ).toUpperCase();
+                                        const hasBillPaid =
+                                            Boolean(adm.finalBillSettled) || billingStatus === "PAID";
+                                        const canDischarge =
+                                            adm.status === "ADMITTED" &&
+                                            hasDischargeRec &&
+                                            hasSummary &&
+                                            hasBillPaid;
+                                        const isEmergency =
+                                            String(adm.admissionType || "").toUpperCase() === "EMERGENCY";
+
+                                        const missing = [];
+                                        if (!hasDischargeRec) missing.push("Doctor Clearance");
+                                        if (!hasSummary) missing.push("Summary");
+                                        if (!hasBillPaid) missing.push(billingStatus === "PENDING" ? "Bill Payment" : "Final Bill");
+                                        const blockReason = missing.length > 0 ? `Needs ${missing.join(", ")}` : "";
+
+                                        return (
+                                            <tr key={adm.id}>
+                                                <td><strong>#{adm.id}</strong></td>
+                                                <td>
+                                                    <span
+                                                        className="receptionist-status-badge"
+                                                        style={
+                                                            isEmergency
+                                                                ? { background: "#fee2e2", color: "#991b1b" }
+                                                                : { background: "#dbeafe", color: "#1e40af" }
+                                                        }
+                                                    >
+                                                        {isEmergency ? "EMERGENCY" : "RECOMMENDED"}
+                                                    </span>
+                                                </td>
+                                                <td>{adm.patient?.fullName || `Patient ${adm.patient?.id}`}</td>
+                                                <td>{adm.doctor?.fullName || "-"}</td>
+                                                <td>
+                                                    {adm.bed
+                                                        ? `${adm.bed.wardName || "-"} / ${adm.bed.bedNumber || "-"}`
+                                                        : adm.recommendedWard || adm.wardName || "Bed Pending"}
+                                                </td>
+                                                <td>
+                                                    {adm.status === "ADMITTED" ? (
+                                                        <select
+                                                            value={adm.assignedNurse?.id || ""}
+                                                            onChange={(e) => assignNurse(adm.id, e.target.value)}
+                                                        >
+                                                            <option value="">Assign Nurse</option>
+                                                            {nurses.map((nurse) => (
+                                                                <option key={nurse.id} value={nurse.id}>
+                                                                    {nurse.fullName}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    ) : (
+                                                        adm.assignedNurse?.fullName || "-"
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {hasDischargeRec ? (
+                                                        <span className="receptionist-status-badge" style={{ background: "#eaf8f1", color: "#16804d" }}>
+                                                            ✓ CLEARED
+                                                        </span>
+                                                    ) : (
+                                                        <span className="receptionist-status-badge" style={{ background: "#fef3c7", color: "#92400e" }}>
+                                                            PENDING
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {hasSummary ? (
+                                                        <span className="receptionist-status-badge" style={{ background: "#eaf8f1", color: "#16804d" }}>
+                                                            ✓ SAVED
+                                                        </span>
+                                                    ) : (
+                                                        <span className="receptionist-status-badge" style={{ background: "#f1f5f9", color: "#475569" }}>
+                                                            PENDING
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    {hasBillPaid ? (
+                                                        <span className="receptionist-status-badge" style={{ background: "#eaf8f1", color: "#16804d" }}>
+                                                            ✓ PAID
+                                                        </span>
+                                                    ) : (
+                                                        <span className="receptionist-status-badge" style={{ background: "#fef3c7", color: "#92400e" }}>
+                                                            {billingStatus === "PENDING" ? "UNPAID" : "NO BILL"}
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td>
+                                                    <span className="receptionist-status-badge">{adm.status}</span>
+                                                </td>
+                                                <td>
+                                                    {adm.status === "ADMITTED" ? (
+                                                        <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                                            <button
+                                                                type="button"
+                                                                className="receptionist-small-btn"
+                                                                disabled={!canDischarge}
+                                                                title={blockReason || "Complete discharge and release bed"}
+                                                                style={
+                                                                    !canDischarge
+                                                                        ? { opacity: 0.5, cursor: "not-allowed" }
+                                                                        : {}
+                                                                }
+                                                                onClick={() => handleDischarge(adm.id)}
+                                                            >
+                                                                Discharge
+                                                            </button>
+                                                            {!canDischarge && (
+                                                                <small style={{ color: "#92400e", fontSize: "11px" }}>
+                                                                    {blockReason}
+                                                                </small>
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        adm.dischargeDate || "Discharged"
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+
+                {/* SURGERY OT SCHEDULING */}
+                <section className="receptionist-form-card" style={{ marginTop: "24px" }}>
+                    <div className="receptionist-form-heading">
+                        <h2>Surgery & OT Scheduling ({surgeries.length})</h2>
+                        <p>Schedule operation theater room, surgery date/time, and estimated charges</p>
+                    </div>
+
+                    {schedulingSurgeryId && (
+                        <form onSubmit={saveSurgerySchedule} style={{ marginBottom: "20px", padding: "16px", background: "#f8fbfb", borderRadius: "10px" }}>
+                            <h3 style={{ marginTop: 0 }}>Schedule Surgery #{schedulingSurgeryId}</h3>
+                            <div className="receptionist-form-grid">
+                                <div className="receptionist-form-group">
+                                    <label>Surgery Date</label>
+                                    <input
+                                        type="date"
+                                        min={getLocalDateString()}
+                                        value={surgeryScheduleForm.scheduledDate}
+                                        onChange={(e) => setSurgeryScheduleForm({ ...surgeryScheduleForm, scheduledDate: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div className="receptionist-form-group">
+                                    <label>Surgery Time</label>
+                                    <input
+                                        type="time"
+                                        value={surgeryScheduleForm.scheduledTime}
+                                        onChange={(e) => setSurgeryScheduleForm({ ...surgeryScheduleForm, scheduledTime: e.target.value })}
+                                        required
+                                    />
+                                </div>
+                                <div className="receptionist-form-group">
+                                    <label>Operation Theater</label>
+                                    <input
+                                        type="text"
+                                        value={surgeryScheduleForm.operationTheater}
+                                        onChange={(e) => setSurgeryScheduleForm({ ...surgeryScheduleForm, operationTheater: e.target.value })}
+                                        placeholder="OT-1"
+                                        required
+                                    />
+                                </div>
+                                <div className="receptionist-form-group">
+                                    <label>Estimated Cost (₹)</label>
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        value={surgeryScheduleForm.estimatedCost}
+                                        onChange={(e) => setSurgeryScheduleForm({ ...surgeryScheduleForm, estimatedCost: e.target.value })}
+                                    />
+                                </div>
+                            </div>
+                            <div style={{ display: "flex", gap: "10px", marginTop: "12px" }}>
+                                <button type="submit" className="receptionist-primary-btn">Save Schedule</button>
+                                <button type="button" className="receptionist-secondary-btn" onClick={() => setSchedulingSurgeryId(null)}>Cancel</button>
+                            </div>
+                        </form>
+                    )}
+
+                    {surgeries.length === 0 ? (
+                        <p style={{ color: "#647481", fontSize: "13px" }}>No surgery requests currently.</p>
+                    ) : (
+                        <div className="receptionist-table-wrapper">
+                            <table className="receptionist-table">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Patient</th>
+                                        <th>Doctor</th>
+                                        <th>Surgery</th>
+                                        <th>OT / Schedule</th>
+                                        <th>Est. Cost</th>
+                                        <th>Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {surgeries.map((s) => (
+                                        <tr key={s.id}>
+                                            <td><strong>#{s.id}</strong></td>
+                                            <td>{s.patient?.fullName || `Patient ${s.patient?.id}`}</td>
+                                            <td>{s.doctor?.fullName || "-"}</td>
+                                            <td>{s.surgeryName}</td>
+                                            <td>
+                                                {s.scheduledDate
+                                                    ? `${s.operationTheater || "-"} | ${s.scheduledDate} ${s.scheduledTime || ""}`
+                                                    : "Pending OT Schedule"}
+                                            </td>
+                                            <td>{s.estimatedCost != null ? `₹${Number(s.estimatedCost).toLocaleString("en-IN")}` : "-"}</td>
+                                            <td><span className="receptionist-status-badge">{s.status}</span></td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="receptionist-small-btn"
+                                                    onClick={() => startSurgerySchedule(s)}
+                                                >
+                                                    {s.scheduledDate ? "Reschedule" : "Schedule OT"}
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
 
             </main>
 

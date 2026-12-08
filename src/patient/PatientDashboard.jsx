@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
@@ -163,7 +163,7 @@ const PatientDashboard = () => {
                     className="patient-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -431,6 +431,7 @@ const PatientDashboard = () => {
                                         <th>Doctor</th>
                                         <th>Date</th>
                                         <th>Time</th>
+                                        <th>Verification</th>
                                         <th>Status</th>
                                     </tr>
                                 </thead>
@@ -450,7 +451,8 @@ const PatientDashboard = () => {
 
                                                 <td>
                                                     <strong>
-                                                        {appointment.doctorName ||
+                                                        {appointment.doctor?.fullName ||
+                                                            appointment.doctorName ||
                                                             "Doctor"}
                                                     </strong>
                                                 </td>
@@ -467,6 +469,21 @@ const PatientDashboard = () => {
                                                     {appointment.appointmentTime ||
                                                         appointment.time ||
                                                         "-"}
+                                                </td>
+
+                                                <td>
+                                                    {appointment.patientVerified ? (
+                                                        <span className="patient-status">Verified</span>
+                                                    ) : (
+                                                        <button
+                                                            type="button"
+                                                            className="patient-primary-btn"
+                                                            style={{ padding: "5px 10px", fontSize: "12px" }}
+                                                            onClick={() => navigate("/patient/appointments")}
+                                                        >
+                                                            Verify Now
+                                                        </button>
+                                                    )}
                                                 </td>
 
                                                 <td>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import BedSidebar from "./BedSidebar";
 import "./bed.css";
 
@@ -55,9 +55,7 @@ const BedManagement = () => {
             console.error("Unable to load beds:", error);
 
             setError(
-                typeof error.response?.data === "string"
-                    ? error.response.data
-                    : "Unable to load beds."
+                getErrorMessage(error, "Unable to load beds.")
             );
 
         } finally {
@@ -242,11 +240,20 @@ const BedManagement = () => {
             console.error("Unable to save bed:", error);
 
             setError(
-                typeof error.response?.data === "string"
-                    ? error.response.data
-                    : error.response?.data?.message ||
-                      "Unable to save bed."
+                getErrorMessage(error, "Unable to save bed.")
             );
+        }
+    };
+
+    const handleReleaseBed = async (bedId) => {
+        setError("");
+        setMessage("");
+        try {
+            await api.put(`/bed/bed/${bedId}/release`);
+            setMessage(`Bed #${bedId} released and marked AVAILABLE.`);
+            await loadBeds();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to release bed."));
         }
     };
 
@@ -672,13 +679,21 @@ const BedManagement = () => {
                                                 </span>
                                             </td>
 
-                                            <td>
+                                            <td style={{ display: "flex", gap: "8px" }}>
                                                 <button
                                                     className="table-action primary"
                                                     onClick={() => openEditForm(bed)}
                                                 >
                                                     Edit
                                                 </button>
+                                                {bed.status === "OCCUPIED" && (
+                                                    <button
+                                                        className="table-action"
+                                                        onClick={() => handleReleaseBed(bed.id)}
+                                                    >
+                                                        Release
+                                                    </button>
+                                                )}
                                             </td>
 
                                         </tr>

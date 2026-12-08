@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./bed.css";
 
 const Admissions = () => {
@@ -58,8 +58,7 @@ const Admissions = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to load admission data"
+                getErrorMessage(error, "Unable to load admission data")
             );
 
         } finally {
@@ -123,8 +122,7 @@ const Admissions = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to assign bed"
+                getErrorMessage(error, "Unable to assign bed")
             );
         }
     };
@@ -398,6 +396,40 @@ const Admissions = () => {
 
                         </div>
 
+
+                        <div className="bed-form-group">
+
+                            <label>
+                                Admission Type
+                            </label>
+
+                            <input
+                                type="text"
+                                value={
+                                    String(selectedAdmission.admissionType || "").toUpperCase() === "EMERGENCY"
+                                        ? "EMERGENCY (Priority)"
+                                        : "RECOMMENDED"
+                                }
+                                readOnly
+                            />
+
+                        </div>
+
+
+                        <div className="bed-form-group">
+
+                            <label>
+                                Requested Ward
+                            </label>
+
+                            <input
+                                type="text"
+                                value={selectedAdmission.recommendedWard || "Any Suitable Ward"}
+                                readOnly
+                            />
+
+                        </div>
+
                     </div>
 
 
@@ -548,6 +580,10 @@ const Admissions = () => {
                                     </th>
 
                                     <th>
+                                        Type / Requested Ward
+                                    </th>
+
+                                    <th>
                                         Status
                                     </th>
 
@@ -674,6 +710,39 @@ const Admissions = () => {
                                                         "-"
                                                     }
 
+                                                </td>
+
+
+                                                {/* TYPE / REQUESTED WARD */}
+
+                                                <td>
+                                                    <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                                                        <span
+                                                            style={{
+                                                                display: "inline-block",
+                                                                width: "fit-content",
+                                                                padding: "3px 8px",
+                                                                borderRadius: "999px",
+                                                                fontSize: "11px",
+                                                                fontWeight: 700,
+                                                                background:
+                                                                    String(admission.admissionType || "").toUpperCase() === "EMERGENCY"
+                                                                        ? "#fee2e2"
+                                                                        : "#dbeafe",
+                                                                color:
+                                                                    String(admission.admissionType || "").toUpperCase() === "EMERGENCY"
+                                                                        ? "#991b1b"
+                                                                        : "#1e40af"
+                                                            }}
+                                                        >
+                                                            {String(admission.admissionType || "").toUpperCase() === "EMERGENCY"
+                                                                ? "EMERGENCY"
+                                                                : "RECOMMENDED"}
+                                                        </span>
+                                                        <small style={{ color: "#64748b" }}>
+                                                            {admission.recommendedWard || "Any Ward"}
+                                                        </small>
+                                                    </div>
                                                 </td>
 
 

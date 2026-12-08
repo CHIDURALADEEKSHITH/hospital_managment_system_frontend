@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import ConfirmDialog from "../common/ConfirmDialog";
+import EditStaffModal from "./EditStaffModal";
 import "./admin.css";
 
 const StaffManagement = () => {
@@ -10,6 +11,7 @@ const StaffManagement = () => {
     const [staff, setStaff] = useState([]);
     const [filteredStaff, setFilteredStaff] = useState([]);
     const [search, setSearch] = useState("");
+    const [editingStaff, setEditingStaff] = useState(null);
 
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState(false);
@@ -43,10 +45,7 @@ const StaffManagement = () => {
         } catch (err) {
             console.error("Failed to load staff:", err);
 
-            setError(
-                err.response?.data ||
-                "Unable to load hospital staff."
-            );
+            setError(getErrorMessage(err, "Unable to load hospital staff."));
 
         } finally {
             setLoading(false);
@@ -170,10 +169,7 @@ const StaffManagement = () => {
                 err.response?.data
             );
 
-            setError(
-                err.response?.data ||
-                "Unable to approve staff."
-            );
+            setError(getErrorMessage(err, "Unable to approve staff."));
 
         } finally {
 
@@ -220,10 +216,7 @@ const StaffManagement = () => {
                 err.response?.data
             );
 
-            setError(
-                err.response?.data ||
-                "Unable to reject staff."
-            );
+            setError(getErrorMessage(err, "Unable to reject staff."));
 
         } finally {
 
@@ -270,10 +263,7 @@ const StaffManagement = () => {
                 err.response?.data
             );
 
-            setError(
-                err.response?.data ||
-                "Unable to activate staff."
-            );
+            setError(getErrorMessage(err, "Unable to activate staff."));
 
         } finally {
 
@@ -323,10 +313,7 @@ const StaffManagement = () => {
                 err.response?.data
             );
 
-            setError(
-                err.response?.data ||
-                "Unable to deactivate staff."
-            );
+            setError(getErrorMessage(err, "Unable to deactivate staff."));
 
         } finally {
 
@@ -376,10 +363,7 @@ const StaffManagement = () => {
                 err.response?.data
             );
 
-            setError(
-                err.response?.data ||
-                "Unable to delete staff."
-            );
+            setError(getErrorMessage(err, "Unable to delete staff."));
 
         } finally {
 
@@ -466,6 +450,14 @@ const StaffManagement = () => {
                     disabled={actionLoading}
                 >
                     View
+                </button>
+
+                <button
+                    className="action-btn activate-btn"
+                    onClick={() => setEditingStaff(member)}
+                    disabled={actionLoading}
+                >
+                    Edit
                 </button>
 
 
@@ -970,6 +962,15 @@ const StaffManagement = () => {
                 />
 
             )}
+
+            <EditStaffModal
+                staffMember={editingStaff}
+                onClose={() => setEditingStaff(null)}
+                onSaved={async () => {
+                    setEditingStaff(null);
+                    await loadStaff();
+                }}
+            />
 
 
             {/* =============================================

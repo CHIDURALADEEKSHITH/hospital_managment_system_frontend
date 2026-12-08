@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./admin.css";
 
 const PatientManagement = () => {
@@ -60,10 +60,7 @@ const PatientManagement = () => {
 
             setPatients([]);
 
-            setError(
-                err.response?.data ||
-                "Unable to load patient information."
-            );
+            setError(getErrorMessage(err, "Unable to load patient information."));
 
         } finally {
 
@@ -230,7 +227,16 @@ const PatientManagement = () => {
                                         </td>
 
                                         <td>
-                                            <span className="status-badge status-approved">
+                                            <span
+                                                className={`status-badge ${
+                                                    patient.status === "INACTIVE" ||
+                                                    patient.status === "REJECTED"
+                                                        ? "status-rejected"
+                                                        : patient.status === "PENDING"
+                                                        ? "status-pending"
+                                                        : "status-approved"
+                                                }`}
+                                            >
                                                 {patient.status || "ACTIVE"}
                                             </span>
                                         </td>

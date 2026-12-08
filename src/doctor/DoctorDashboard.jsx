@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./doctor.css";
 
 const DoctorDashboard = () => {
@@ -10,6 +10,10 @@ const DoctorDashboard = () => {
     const { user, logout } = useAuth();
 
     const [appointments, setAppointments] = useState([]);
+    const [prescriptionsCount, setPrescriptionsCount] = useState(0);
+    const [pendingLabsCount, setPendingLabsCount] = useState(0);
+    const [surgeriesCount, setSurgeriesCount] = useState(0);
+    const [activeAdmissionsCount, setActiveAdmissionsCount] = useState(0);
     const [loading, setLoading] = useState(true);
 
     const [selectedAppointment, setSelectedAppointment] =
@@ -45,20 +49,45 @@ const DoctorDashboard = () => {
 
             setLoading(true);
 
-            const response = await api.get(
-                `/doctor/${user.userId}/appointments`
-            );
+            const [apptRes, rxRes, labRes, surgRes, admRes] = await Promise.allSettled([
+                api.get(`/doctor/${user.userId}/appointments`),
+                api.get(`/doctor/${user.userId}/prescriptions`),
+                api.get(`/doctor/${user.userId}/lab-tests`),
+                api.get(`/doctor/${user.userId}/surgeries`),
+                api.get(`/doctor/${user.userId}/admissions`)
+            ]);
 
-            console.log(
-                "DOCTOR APPOINTMENTS RESPONSE:",
-                response.data
-            );
+            if (apptRes.status === "fulfilled") {
+                setAppointments(
+                    Array.isArray(apptRes.value.data)
+                        ? apptRes.value.data
+                        : []
+                );
+            } else {
+                setAppointments([]);
+            }
 
-            setAppointments(
-                Array.isArray(response.data)
-                    ? response.data
-                    : []
-            );
+            if (rxRes.status === "fulfilled" && Array.isArray(rxRes.value.data)) {
+                setPrescriptionsCount(rxRes.value.data.length);
+            }
+
+            if (labRes.status === "fulfilled" && Array.isArray(labRes.value.data)) {
+                const pending = labRes.value.data.filter(
+                    (t) => String(t.status || "").toUpperCase() !== "COMPLETED"
+                );
+                setPendingLabsCount(pending.length);
+            }
+
+            if (surgRes.status === "fulfilled" && Array.isArray(surgRes.value.data)) {
+                setSurgeriesCount(surgRes.value.data.length);
+            }
+
+            if (admRes.status === "fulfilled" && Array.isArray(admRes.value.data)) {
+                const active = admRes.value.data.filter(
+                    (a) => String(a.status || "").toUpperCase() === "ADMITTED"
+                );
+                setActiveAdmissionsCount(active.length);
+            }
 
         } catch (error) {
 
@@ -234,8 +263,7 @@ const DoctorDashboard = () => {
             );
 
             setVitalsError(
-                error.response?.data ||
-                "Unable to load appointment vitals."
+                getErrorMessage(error, "Unable to load appointment vitals.")
             );
         } finally {
             setVitalsLoading(false);
@@ -307,8 +335,7 @@ const DoctorDashboard = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to verify appointment."
+                getErrorMessage(error, "Unable to verify appointment.")
             );
         }
     };
@@ -367,8 +394,11 @@ const DoctorDashboard = () => {
     };
 
 
-    const todayAppointments =
-        appointments.length;
+    const today = getLocalDateString();
+
+    const todayAppointments = appointments.filter(
+        (appt) => appt.appointmentDate === today
+    ).length;
 
 
     return (
@@ -447,11 +477,11 @@ const DoctorDashboard = () => {
                     <button
                         className="doctor-menu-item"
                         onClick={() =>
-                            navigate("/doctor/appointments")
+                            navigate("/doctor/consultation")
                         }
                     >
-                        <span>🧑</span>
-                        Patients
+                        <span>🩺</span>
+                        Consultation
                     </button>
 
 
@@ -474,6 +504,28 @@ const DoctorDashboard = () => {
                     >
                         <span>🔬</span>
                         Lab Orders
+                    </button>
+
+
+                    <button
+                        className="doctor-menu-item"
+                        onClick={() =>
+                            navigate("/doctor/surgeries")
+                        }
+                    >
+                        <span>🏥</span>
+                        Surgeries ({surgeriesCount})
+                    </button>
+
+
+                    <button
+                        className="doctor-menu-item"
+                        onClick={() =>
+                            navigate("/doctor/admissions")
+                        }
+                    >
+                        <span>🛏️</span>
+                        Admissions ({activeAdmissionsCount})
                     </button>
 
 
@@ -654,7 +706,7 @@ const DoctorDashboard = () => {
                                 </span>
 
                                 <strong>
-                                    0
+                                    {loading ? "..." : pendingLabsCount}
                                 </strong>
 
                                 <small>
@@ -679,7 +731,7 @@ const DoctorDashboard = () => {
                                 </span>
 
                                 <strong>
-                                    0
+                                    {loading ? "..." : prescriptionsCount}
                                 </strong>
 
                                 <small>
@@ -1523,7 +1575,7 @@ const DoctorDashboard = () => {
                             <button
                                 onClick={() =>
                                     navigate(
-                                        "/doctor/prescriptions"
+                                        "/doctor/appointments"
                                     )
                                 }
                                 className="doctor-quick-card"
@@ -1579,7 +1631,7 @@ const DoctorDashboard = () => {
                             <button
                                 onClick={() =>
                                     navigate(
-                                        "/doctor/prescriptions"
+                                        "/doctor/appointments"
                                     )
                                 }
                                 className="doctor-quick-card"
@@ -1625,6 +1677,61 @@ const DoctorDashboard = () => {
 
                                     <small>
                                         Select a patient to order tests
+                                    </small>
+
+                                </div>
+
+                            </button>
+
+                            <button
+                                onClick={() =>
+                                    navigate(
+                                        "/doctor/surgeries"
+                                    )
+                                }
+                                className="doctor-quick-card"
+                            >
+
+                                <span>
+                                    🏥
+                                </span>
+
+                                <div>
+
+                                    <strong>
+                                        Surgeries
+                                    </strong>
+
+                                    <small>
+                                        Manage operations & OT notes
+                                    </small>
+
+                                </div>
+
+                            </button>
+
+
+                            <button
+                                onClick={() =>
+                                    navigate(
+                                        "/doctor/admissions"
+                                    )
+                                }
+                                className="doctor-quick-card"
+                            >
+
+                                <span>
+                                    🛏️
+                                </span>
+
+                                <div>
+
+                                    <strong>
+                                        Admissions &amp; Discharge
+                                    </strong>
+
+                                    <small>
+                                        View admitted patients &amp; clear discharges
                                     </small>
 
                                 </div>

@@ -1,7 +1,7 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./receptionist.css";
 
 const Billing = () => {
@@ -56,12 +56,13 @@ const Billing = () => {
     // =========================================================
 
     const [admissions, setAdmissions] = useState([]);
-
     const [selectedAdmission, setSelectedAdmission] =
         useState(null);
-
     const [loadingAdmissions, setLoadingAdmissions] =
         useState(false);
+
+    const [patientBills, setPatientBills] = useState([]);
+    const [patientSurgeries, setPatientSurgeries] = useState([]);
 
     // =========================================================
     // BILL CHARGES
@@ -78,6 +79,8 @@ const Billing = () => {
         admissionCharges: "",
 
         roomCharges: "",
+
+        surgeryCharges: "",
 
         otherCharges: ""
 
@@ -112,6 +115,7 @@ const Billing = () => {
         Number(charges.laboratoryCharges || 0) +
         Number(charges.admissionCharges || 0) +
         Number(charges.roomCharges || 0) +
+        Number(charges.surgeryCharges || 0) +
         Number(charges.otherCharges || 0);
 
     // =========================================================
@@ -145,25 +149,16 @@ const Billing = () => {
             // Patient ID
             // -------------------------------------------------
 
-            if (/^\d+$/.test(value)) {
-
-                /*
-                 * There is no direct patient-id endpoint.
-                 * We therefore search by UHID if it starts
-                 * with UHID, otherwise use all appointments
-                 * and find patient.
-                 */
-
-                response = await api.get(
-                    `/receptionist/patient/uhid/UHID${value}`
-                );
-
+            if (/^\d{10}$/.test(value)) {
+                response = await api.get(`/receptionist/patient/mobile/${encodeURIComponent(value)}`);
+            } else if (/^\d+$/.test(value)) {
+                try {
+                    response = await api.get(`/receptionist/patient/${encodeURIComponent(value)}`);
+                } catch {
+                    response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(value)}`);
+                }
             } else {
-
-                response = await api.get(
-                    `/receptionist/patient/uhid/${value}`
-                );
-
+                response = await api.get(`/receptionist/patient/uhid/${encodeURIComponent(value)}`);
             }
 
             const foundPatient =
@@ -186,10 +181,12 @@ const Billing = () => {
 
             setPatient(foundPatient);
 
-            // Load appointments
-            await loadPatientAppointments(
-                foundPatient.id
-            );
+            // Load appointments, existing bills, and surgeries
+            await Promise.all([
+                loadPatientAppointments(foundPatient.id),
+                loadPatientBillingHistory(foundPatient.id),
+                loadPatientSurgeries(foundPatient.id)
+            ]);
 
         } catch (err) {
 
@@ -214,9 +211,11 @@ const Billing = () => {
 
                 setPatient(foundPatient);
 
-                await loadPatientAppointments(
-                    foundPatient.id
-                );
+                await Promise.all([
+                    loadPatientAppointments(foundPatient.id),
+                    loadPatientBillingHistory(foundPatient.id),
+                    loadPatientSurgeries(foundPatient.id)
+                ]);
 
                 setError("");
 
@@ -248,6 +247,49 @@ const Billing = () => {
     // =========================================================
     // LOAD PATIENT APPOINTMENTS
     // =========================================================
+
+    const loadPatientBillingHistory = async (patientId) => {
+        try {
+            const res = await api.get(`/receptionist/patient/${patientId}/billing`);
+            setPatientBills(Array.isArray(res.data) ? res.data : []);
+        } catch {
+            setPatientBills([]);
+        }
+    };
+
+    const loadPatientSurgeries = async (patientId) => {
+        try {
+            const res = await api.get("/receptionist/surgeries");
+            const all = Array.isArray(res.data) ? res.data : [];
+            const matched = all.filter((s) => Number(s.patient?.id) === Number(patientId));
+            setPatientSurgeries(matched);
+            const totalSurg = matched.reduce(
+                (acc, s) => acc + Number(s.estimatedCost || 0),
+                0
+            );
+            if (totalSurg > 0) {
+                setCharges((prev) => ({
+                    ...prev,
+                    surgeryCharges: prev.surgeryCharges || String(totalSurg)
+                }));
+            }
+        } catch {
+            setPatientSurgeries([]);
+        }
+    };
+
+    const markExistingBillPaid = async (billId) => {
+        try {
+            setError("");
+            await api.put(`/receptionist/billing/${billId}/payment`);
+            setMessage(`Bill #${billId} marked as PAID.`);
+            if (patient?.id) {
+                await loadPatientBillingHistory(patient.id);
+            }
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to complete payment."));
+        }
+    };
 
     const loadPatientAppointments = async (
         patientId
@@ -593,11 +635,19 @@ const Billing = () => {
                         0
                     ),
 
+                surgeryCharges:
+                    Number(
+                        charges.surgeryCharges ||
+                        0
+                    ),
+
                 otherCharges:
                     Number(
                         charges.otherCharges ||
                         0
-                    )
+                    ),
+
+                paymentMethod: paymentMethod
             };
 
             console.log(
@@ -660,6 +710,8 @@ const Billing = () => {
 
                 roomCharges: "",
 
+                surgeryCharges: "",
+
                 otherCharges: ""
 
             });
@@ -670,6 +722,10 @@ const Billing = () => {
                 "CASH"
             );
 
+            if (patient?.id) {
+                await loadPatientBillingHistory(patient.id);
+            }
+
         } catch (err) {
 
             console.error(
@@ -677,30 +733,9 @@ const Billing = () => {
                 err
             );
 
-            console.error(
-                "Backend response:",
-                err.response?.data
+            setError(
+                getErrorMessage(err, "Unable to create bill or complete payment.")
             );
-
-            const backendMessage =
-                err.response?.data;
-
-            if (
-                typeof backendMessage ===
-                "string"
-            ) {
-
-                setError(
-                    backendMessage
-                );
-
-            } else {
-
-                setError(
-                    "Unable to create bill or complete payment."
-                );
-
-            }
 
         } finally {
 
@@ -813,10 +848,32 @@ const Billing = () => {
                     </button>
 
                     <button
+                        onClick={() =>
+                            navigate(
+                                "/receptionist/discharge"
+                            )
+                        }
+                    >
+                        <span>🚪</span>
+                        Discharge
+                    </button>
+
+                    <button
                         className="active"
                     >
                         <span>💳</span>
                         Billing
+                    </button>
+
+                    <button
+                        onClick={() =>
+                            navigate(
+                                "/receptionist/profile"
+                            )
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
                     </button>
 
                 </nav>
@@ -825,7 +882,7 @@ const Billing = () => {
                     className="receptionist-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -1921,6 +1978,26 @@ const Billing = () => {
 
                                     </div>
 
+                                    {/* SURGERY */}
+
+                                    <div className="receptionist-form-group">
+
+                                        <label>
+                                            Surgery / OT Charges (₹){patientSurgeries.length > 0 ? ` (${patientSurgeries.length} surgery)` : ""}
+                                        </label>
+
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            step="0.01"
+                                            name="surgeryCharges"
+                                            value={charges.surgeryCharges}
+                                            onChange={handleChargeChange}
+                                            placeholder="0"
+                                        />
+
+                                    </div>
+
                                     {/* OTHER */}
 
                                     <div className="receptionist-form-group">
@@ -2095,6 +2172,56 @@ const Billing = () => {
                             </form>
 
                         </section>
+
+                        {patientBills.length > 0 && (
+                            <section className="receptionist-form-card" style={{ marginTop: "24px" }}>
+                                <div className="receptionist-form-heading">
+                                    <h2>Patient Hospital Bills ({patientBills.length})</h2>
+                                    <p>Existing invoices and payment status for {patient.fullName}</p>
+                                </div>
+
+                                <div className="receptionist-table-wrapper">
+                                    <table className="receptionist-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Bill No</th>
+                                                <th>Amount</th>
+                                                <th>Method</th>
+                                                <th>Status</th>
+                                                <th>Date</th>
+                                                <th>Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {patientBills.map((b) => (
+                                                <tr key={b.id}>
+                                                    <td><strong>{b.billNumber || b.id}</strong></td>
+                                                    <td>₹{Number(b.totalAmount || 0).toLocaleString("en-IN")}</td>
+                                                    <td>{b.paymentMethod || "-"}</td>
+                                                    <td>
+                                                        <span className="receptionist-status-badge">{b.paymentStatus}</span>
+                                                    </td>
+                                                    <td>{b.billDate ? new Date(b.billDate).toLocaleDateString("en-IN") : "-"}</td>
+                                                    <td>
+                                                        {b.paymentStatus === "PENDING" ? (
+                                                            <button
+                                                                type="button"
+                                                                className="receptionist-small-btn"
+                                                                onClick={() => markExistingBillPaid(b.id)}
+                                                            >
+                                                                Mark Paid
+                                                            </button>
+                                                        ) : (
+                                                            "Paid"
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </section>
+                        )}
 
                     </>
 

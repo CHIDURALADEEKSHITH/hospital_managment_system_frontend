@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getLocalDateString } from "../services/api";
 import "./admin.css";
 
 const AdminDashboard = () => {
@@ -13,6 +13,7 @@ const AdminDashboard = () => {
     const [patientCount, setPatientCount] = useState(0);
     const [appointmentCount, setAppointmentCount] = useState(0);
     const [revenue, setRevenue] = useState(0);
+    const [error, setError] = useState("");
 
     const [loading, setLoading] = useState(true);
 
@@ -29,12 +30,14 @@ const AdminDashboard = () => {
         try {
 
             setLoading(true);
+            setError("");
 
             const results = await Promise.allSettled([
                 api.get("/admin/staff"),
                 api.get("/admin/patients"),
                 api.get("/admin/appointments"),
-                api.get("/admin/billing")
+                api.get("/admin/billing"),
+                api.get("/admin/pharmacy-billing")
             ]);
 
             // ==========================================
@@ -96,8 +99,7 @@ const AdminDashboard = () => {
                         ? results[2].value.data
                         : [];
 
-                const today =
-                    new Date().toISOString().split("T")[0];
+                const today = getLocalDateString();
 
                 const todayAppointments =
                     appointments.filter(
@@ -124,38 +126,38 @@ const AdminDashboard = () => {
             // REVENUE
             // ==========================================
 
-            if (results[3].status === "fulfilled") {
+            const hospitalBills =
+                results[3].status === "fulfilled" &&
+                Array.isArray(results[3].value.data)
+                    ? results[3].value.data
+                    : [];
 
-                const bills =
-                    Array.isArray(results[3].value.data)
-                        ? results[3].value.data
-                        : [];
+            const pharmacyBills =
+                results[4].status === "fulfilled" &&
+                Array.isArray(results[4].value.data)
+                    ? results[4].value.data
+                    : [];
 
-                const totalRevenue =
-                    bills.reduce(
-                        (total, bill) => {
+            if (results[3].status !== "fulfilled") {
+                console.error("Unable to load billing:", results[3].reason);
+            }
+            if (results[4].status !== "fulfilled") {
+                console.error("Unable to load pharmacy billing:", results[4].reason);
+            }
 
-                            const amount =
-                                Number(
-                                    bill.totalAmount
-                                ) || 0;
+            const hospitalTotal = hospitalBills.reduce(
+                (total, bill) => total + (Number(bill.totalAmount) || 0),
+                0
+            );
+            const pharmacyTotal = pharmacyBills.reduce(
+                (total, bill) => total + (Number(bill.totalAmount) || 0),
+                0
+            );
 
-                            return total + amount;
+            setRevenue(hospitalTotal + pharmacyTotal);
 
-                        },
-                        0
-                    );
-
-                setRevenue(totalRevenue);
-
-            } else {
-
-                console.error(
-                    "Unable to load billing:",
-                    results[3].reason
-                );
-
-                setRevenue(0);
+            if (results.slice(0, 4).every((r) => r.status === "rejected")) {
+                setError("Unable to load hospital dashboard metrics.");
             }
 
         } catch (error) {
@@ -285,11 +287,31 @@ const AdminDashboard = () => {
                     <button
                         className="admin-menu-item"
                         onClick={() =>
+                            navigate("/admin/departments")
+                        }
+                    >
+                        <span>🏢</span>
+                        Departments
+                    </button>
+
+                    <button
+                        className="admin-menu-item"
+                        onClick={() =>
                             navigate("/admin/beds")
                         }
                     >
                         <span>🛏️</span>
                         Beds
+                    </button>
+
+                    <button
+                        className="admin-menu-item"
+                        onClick={() =>
+                            navigate("/admin/profile")
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
                     </button>
 
                 </nav>
@@ -374,6 +396,12 @@ const AdminDashboard = () => {
                 ========================================== */}
 
                 <div className="admin-content">
+
+                    {error && (
+                        <div className="admin-error">
+                            {error}
+                        </div>
+                    )}
 
 
                     {/* ==========================================
@@ -662,6 +690,56 @@ const AdminDashboard = () => {
 
                                     <small>
                                         View hospital operations
+                                    </small>
+
+                                </div>
+
+                            </button>
+
+                            <button
+                                className="quick-action-card"
+                                onClick={() =>
+                                    navigate("/admin/departments")
+                                }
+                            >
+
+                                <span>
+                                    🏢
+                                </span>
+
+                                <div>
+
+                                    <strong>
+                                        Departments
+                                    </strong>
+
+                                    <small>
+                                        Manage hospital departments
+                                    </small>
+
+                                </div>
+
+                            </button>
+
+                            <button
+                                className="quick-action-card"
+                                onClick={() =>
+                                    navigate("/admin/beds")
+                                }
+                            >
+
+                                <span>
+                                    🛏️
+                                </span>
+
+                                <div>
+
+                                    <strong>
+                                        Beds Overview
+                                    </strong>
+
+                                    <small>
+                                        Check ward bed occupancy
                                     </small>
 
                                 </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./admin.css";
 
 const BillingManagement = () => {
@@ -8,6 +8,7 @@ const BillingManagement = () => {
     const navigate = useNavigate();
 
     const [bills, setBills] = useState([]);
+    const [pharmacyBills, setPharmacyBills] = useState([]);
     const [search, setSearch] = useState("");
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -16,7 +17,7 @@ const BillingManagement = () => {
         loadBills();
     }, []);
 
-    // LOAD ALL HOSPITAL BILLS
+    // LOAD ALL HOSPITAL & PHARMACY BILLS
     const loadBills = async () => {
 
         try {
@@ -24,24 +25,43 @@ const BillingManagement = () => {
             setLoading(true);
             setError("");
 
-            const response = await api.get("/admin/billing");
+            const [hospitalRes, pharmacyRes] = await Promise.allSettled([
+                api.get("/admin/billing"),
+                api.get("/admin/pharmacy-billing")
+            ]);
 
-            setBills(
-                Array.isArray(response.data)
-                    ? response.data
-                    : []
-            );
+            if (hospitalRes.status === "fulfilled") {
+                setBills(
+                    Array.isArray(hospitalRes.value.data)
+                        ? hospitalRes.value.data
+                        : []
+                );
+            } else {
+                setBills([]);
+                setError(
+                    getErrorMessage(
+                        hospitalRes.reason,
+                        "Unable to load billing information."
+                    )
+                );
+            }
+
+            if (pharmacyRes.status === "fulfilled") {
+                setPharmacyBills(
+                    Array.isArray(pharmacyRes.value.data)
+                        ? pharmacyRes.value.data
+                        : []
+                );
+            } else {
+                setPharmacyBills([]);
+            }
 
         } catch (err) {
 
             console.error("Unable to load bills:", err);
-
             setBills([]);
-
-            setError(
-                err.response?.data ||
-                "Unable to load billing information."
-            );
+            setPharmacyBills([]);
+            setError(getErrorMessage(err, "Unable to load billing information."));
 
         } finally {
 
@@ -77,13 +97,25 @@ const BillingManagement = () => {
 
     // CALCULATE REVENUE
     const calculateTotal = () => {
-
-        return filteredBills.reduce(
+        const hospitalTotal = filteredBills.reduce(
             (total, bill) =>
                 total + Number(bill.totalAmount || 0),
             0
         );
+        const pharmacyTotal = pharmacyBills.reduce(
+            (total, bill) =>
+                total + Number(bill.totalAmount || 0),
+            0
+        );
+        return hospitalTotal + pharmacyTotal;
+    };
 
+    const getStatusBadgeClass = (status) => {
+        const normalized = String(status || "").toUpperCase();
+        if (normalized === "PAID") return "status-approved";
+        if (normalized === "PENDING") return "status-pending";
+        if (normalized === "FAILED" || normalized === "CANCELLED") return "status-rejected";
+        return "status-default";
     };
 
     // GET PATIENT DISPLAY
@@ -267,7 +299,7 @@ const BillingManagement = () => {
 
                                         <td>
 
-                                            <span className="status-badge status-approved">
+                                            <span className={`status-badge ${getStatusBadgeClass(bill.paymentStatus)}`}>
                                                 {bill.paymentStatus || "UNKNOWN"}
                                             </span>
 
@@ -291,6 +323,57 @@ const BillingManagement = () => {
 
                 )}
 
+            </div>
+
+            {/* PHARMACY BILLS TABLE */}
+            <div className="admin-table-card" style={{ marginTop: "22px" }}>
+                <div className="table-header">
+                    <div>
+                        <h2>Pharmacy Bills ({pharmacyBills.length})</h2>
+                    </div>
+                </div>
+
+                {pharmacyBills.length === 0 ? (
+                    <div className="admin-empty">
+                        <h3>No Pharmacy Bills</h3>
+                        <p>No pharmacy billing records are available yet.</p>
+                    </div>
+                ) : (
+                    <div className="table-wrapper">
+                        <table className="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>Bill ID</th>
+                                    <th>Patient</th>
+                                    <th>Medicine Cost</th>
+                                    <th>Total Amount</th>
+                                    <th>Payment Status</th>
+                                    <th>Date</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {pharmacyBills.map((pb) => (
+                                    <tr key={pb.id}>
+                                        <td><strong>{pb.billNumber || pb.id}</strong></td>
+                                        <td>{getPatientName(pb)}</td>
+                                        <td>₹{Number(pb.medicineCharges || 0).toLocaleString("en-IN")}</td>
+                                        <td>₹{Number(pb.totalAmount || 0).toLocaleString("en-IN")}</td>
+                                        <td>
+                                            <span className={`status-badge ${getStatusBadgeClass(pb.paymentStatus)}`}>
+                                                {pb.paymentStatus || "UNKNOWN"}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {pb.billDate
+                                                ? new Date(pb.billDate).toLocaleString("en-IN")
+                                                : "-"}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
             </div>
 
         </div>

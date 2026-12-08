@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage, getLocalDateString } from "../services/api";
 import "./patient.css";
 
 const BookAppointment = () => {
@@ -26,6 +26,12 @@ const BookAppointment = () => {
 
     const [appointmentDate, setAppointmentDate] = useState("");
     const [appointmentTime, setAppointmentTime] = useState("");
+    const [slotLoading, setSlotLoading] = useState(false);
+    const [slotInfo, setSlotInfo] = useState({
+        hasAvailability: false,
+        availableSlots: [],
+        bookedSlots: []
+    });
 
     const [reason, setReason] = useState("");
 
@@ -35,22 +41,39 @@ const BookAppointment = () => {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
-    const timeSlots = [
-        "09:00",
-        "09:30",
-        "10:00",
-        "10:30",
-        "11:00",
-        "11:30",
-        "12:00",
-        "14:00",
-        "14:30",
-        "15:00",
-        "15:30",
-        "16:00",
-        "16:30",
-        "17:00"
-    ];
+    const today = getLocalDateString();
+
+    useEffect(() => {
+        if (!selectedDoctor?.id || !appointmentDate) {
+            setSlotInfo({ hasAvailability: false, availableSlots: [], bookedSlots: [] });
+            return;
+        }
+        const fetchSlots = async () => {
+            try {
+                setSlotLoading(true);
+                setError("");
+                const res = await api.get(
+                    `/doctor/${selectedDoctor.id}/available-slots?date=${encodeURIComponent(
+                        appointmentDate
+                    )}`
+                );
+                setSlotInfo({
+                    hasAvailability: Boolean(res.data?.hasAvailability),
+                    availableSlots: Array.isArray(res.data?.availableSlots)
+                        ? res.data.availableSlots
+                        : [],
+                    bookedSlots: Array.isArray(res.data?.bookedSlots)
+                        ? res.data.bookedSlots
+                        : []
+                });
+            } catch {
+                setSlotInfo({ hasAvailability: false, availableSlots: [], bookedSlots: [] });
+            } finally {
+                setSlotLoading(false);
+            }
+        };
+        fetchSlots();
+    }, [selectedDoctor?.id, appointmentDate]);
 
     useEffect(() => {
         loadSpecializations();
@@ -213,17 +236,9 @@ const BookAppointment = () => {
                 err
             );
 
-            if (err.response?.data) {
-                setError(
-                    typeof err.response.data === "string"
-                        ? err.response.data
-                        : "Unable to book appointment."
-                );
-            } else {
-                setError(
-                    "Unable to book appointment."
-                );
-            }
+            setError(
+                getErrorMessage(err, "Unable to book appointment.")
+            );
 
         } finally {
 
@@ -361,7 +376,7 @@ const BookAppointment = () => {
                         navigate("/");
                     }}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -754,16 +769,11 @@ const BookAppointment = () => {
                                 <input
                                     type="date"
                                     value={appointmentDate}
-                                    min={
-                                        new Date()
-                                            .toISOString()
-                                            .split("T")[0]
-                                    }
-                                    onChange={(e) =>
-                                        setAppointmentDate(
-                                            e.target.value
-                                        )
-                                    }
+                                    min={today}
+                                    onChange={(e) => {
+                                        setAppointmentDate(e.target.value);
+                                        setAppointmentTime("");
+                                    }}
                                 />
 
                             </div>
@@ -771,34 +781,48 @@ const BookAppointment = () => {
                             <div className="appointment-form-group">
 
                                 <label>
-                                    Preferred Time
+                                    Available Time Slot
                                 </label>
 
-                                <select
-                                    value={appointmentTime}
-                                    onChange={(e) =>
-                                        setAppointmentTime(
-                                            e.target.value
-                                        )
-                                    }
-                                >
+                                {!appointmentDate ? (
+                                    <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0" }}>
+                                        Please choose an appointment date to see doctor availability.
+                                    </p>
+                                ) : slotLoading ? (
+                                    <p style={{ fontSize: "13px", color: "#64748b", margin: "8px 0" }}>
+                                        Loading doctor available slots...
+                                    </p>
+                                ) : !slotInfo.hasAvailability || slotInfo.availableSlots.length === 0 ? (
+                                    <p style={{ fontSize: "13px", color: "#dc2626", margin: "8px 0" }}>
+                                        Doctor has no available slots on {appointmentDate}. Please pick another date.
+                                    </p>
+                                ) : (
+                                    <select
+                                        value={appointmentTime}
+                                        onChange={(e) =>
+                                            setAppointmentTime(
+                                                e.target.value
+                                            )
+                                        }
+                                    >
 
-                                    <option value="">
-                                        Select a time
-                                    </option>
-
-                                    {timeSlots.map((time) => (
-
-                                        <option
-                                            key={time}
-                                            value={time}
-                                        >
-                                            {time}
+                                        <option value="">
+                                            Select an available slot
                                         </option>
 
-                                    ))}
+                                        {slotInfo.availableSlots.map((time) => (
 
-                                </select>
+                                            <option
+                                                key={time}
+                                                value={time}
+                                            >
+                                                {time}
+                                            </option>
+
+                                        ))}
+
+                                    </select>
+                                )}
 
                             </div>
 

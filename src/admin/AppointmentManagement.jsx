@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./admin.css";
 
 const AppointmentManagement = () => {
@@ -43,21 +43,7 @@ const AppointmentManagement = () => {
             );
 
             setAppointments([]);
-
-            if (err.response?.data) {
-
-                setError(
-                    typeof err.response.data === "string"
-                        ? err.response.data
-                        : "Unable to load appointments."
-                );
-
-            } else {
-
-                setError(
-                    "Unable to connect to the server."
-                );
-            }
+            setError(getErrorMessage(err, "Unable to load appointments."));
 
         } finally {
 

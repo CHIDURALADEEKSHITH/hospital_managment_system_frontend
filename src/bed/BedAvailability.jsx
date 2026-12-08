@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./bed.css";
 
 const BedAvailability = () => {
@@ -52,8 +52,7 @@ const BedAvailability = () => {
             console.error("Bed availability error:", err);
 
             setError(
-                err.response?.data?.message ||
-                "Unable to load bed availability."
+                getErrorMessage(err, "Unable to load bed availability.")
             );
         } finally {
             setLoading(false);

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./patient.css";
 
 const LabReports = () => {
@@ -80,9 +80,7 @@ const LabReports = () => {
             );
 
             setError(
-                typeof err.response?.data === "string"
-                    ? err.response.data
-                    : "Unable to load laboratory reports."
+                getErrorMessage(err, "Unable to load laboratory reports.")
             );
 
         } finally {
@@ -115,8 +113,11 @@ const LabReports = () => {
 
             window.open(
                 fileURL,
-                "_blank"
+                "_blank",
+                "noopener,noreferrer"
             );
+
+            setTimeout(() => window.URL.revokeObjectURL(fileURL), 60000);
 
         } catch (err) {
 
@@ -126,7 +127,7 @@ const LabReports = () => {
             );
 
             alert(
-                "Unable to open laboratory report."
+                getErrorMessage(err, "Unable to open laboratory report.")
             );
         }
     };
@@ -187,7 +188,7 @@ const LabReports = () => {
                 </nav>
 
                 <button className="patient-logout" onClick={logout}>
-                    ⇥ Logout
+                    Logout
                 </button>
             </aside>
 

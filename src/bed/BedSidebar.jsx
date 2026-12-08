@@ -8,7 +8,8 @@ const bedNavigation = [
     { label: "Rooms", icon: "🚪", path: "/bed/rooms" },
     { label: "Beds", icon: "🛏️", path: "/bed/beds" },
     { label: "Admissions", icon: "📋", path: "/bed/admissions" },
-    { label: "Transfers", icon: "🔄", path: "/bed/transfers" }
+    { label: "Transfers", icon: "🔄", path: "/bed/transfers" },
+    { label: "My Profile", icon: "👤", path: "/bed/profile" }
 ];
 
 const BedSidebar = () => {
@@ -51,7 +52,7 @@ const BedSidebar = () => {
                     className="bed-nav-item logout"
                     onClick={handleLogout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
                 {user?.name && (

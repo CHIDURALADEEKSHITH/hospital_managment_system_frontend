@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./lab.css";
 
 const ProcessTest = () => {
@@ -235,8 +235,7 @@ const ProcessTest = () => {
             );
 
             alert(
-                error.response?.data ||
-                "Unable to process laboratory test"
+                getErrorMessage(error, "Unable to process laboratory test")
             );
 
         } finally {

@@ -9,8 +9,10 @@ const adminNavigation = [
     { label: "Patients", icon: "🧑", path: "/admin/patients" },
     { label: "Appointments", icon: "📅", path: "/admin/appointments" },
     { label: "Billing", icon: "₹", path: "/admin/billing" },
+    { label: "Departments", icon: "🏢", path: "/admin/departments" },
     { label: "Hospital Overview", icon: "📊", path: "/admin/overview" },
-    { label: "Beds", icon: "🛏️", path: "/admin/beds" }
+    { label: "Beds", icon: "🛏️", path: "/admin/beds" },
+    { label: "My Profile", icon: "👤", path: "/admin/profile" }
 ];
 
 const AdminSubpageLayout = ({ children }) => {

@@ -1,7 +1,7 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./receptionist.css";
 
 const PatientSearch = () => {
@@ -73,13 +73,23 @@ const PatientSearch = () => {
             } else if (/^\d+$/.test(value)) {
 
                 // =============================================
-                // UHID SEARCH
+                // PATIENT ID OR UHID FALLBACK SEARCH
                 // =============================================
 
+                try {
+                    response = await api.get(
+                        `/receptionist/patient/${encodeURIComponent(value)}`
+                    );
+                } catch {
+                    response = await api.get(
+                        `/receptionist/patient/uhid/${encodeURIComponent(value)}`
+                    );
+                }
+
+            } else if (value.toUpperCase().startsWith("UHID")) {
+
                 response = await api.get(
-                    `/receptionist/patient/uhid/${encodeURIComponent(
-                        value
-                    )}`
+                    `/receptionist/patient/uhid/${encodeURIComponent(value)}`
                 );
 
             } else {
@@ -133,18 +143,9 @@ const PatientSearch = () => {
                     "Patient not found."
                 );
 
-            } else if (err.response?.data) {
-
-                setError(
-                    typeof err.response.data === "string"
-                        ? err.response.data
-                        : "Unable to search patients."
-                );
-
             } else {
-
                 setError(
-                    "Unable to search patients."
+                    getErrorMessage(err, "Unable to search patients.")
                 );
             }
 
@@ -254,12 +255,36 @@ const PatientSearch = () => {
                     <button
                         onClick={() =>
                             navigate(
+                                "/receptionist/discharge"
+                            )
+                        }
+                    >
+                        <span>🚪</span>
+                        Discharge
+                    </button>
+
+
+                    <button
+                        onClick={() =>
+                            navigate(
                                 "/receptionist/billing"
                             )
                         }
                     >
                         <span>💳</span>
                         Billing
+                    </button>
+
+
+                    <button
+                        onClick={() =>
+                            navigate(
+                                "/receptionist/profile"
+                            )
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
                     </button>
 
                 </nav>
@@ -273,7 +298,7 @@ const PatientSearch = () => {
                     className="receptionist-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>

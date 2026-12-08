@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./admin.css";
 
 const HospitalOverview = () => {
@@ -8,6 +8,9 @@ const HospitalOverview = () => {
     const navigate = useNavigate();
 
     const [staff, setStaff] = useState([]);
+    const [departments, setDepartments] = useState([]);
+    const [surgeries, setSurgeries] = useState([]);
+    const [error, setError] = useState("");
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -20,18 +23,33 @@ const HospitalOverview = () => {
         try {
 
             setLoading(true);
+            setError("");
 
-            const response = await api.get("/admin/staff");
+            const results = await Promise.allSettled([
+                api.get("/admin/staff"),
+                api.get("/admin/departments"),
+                api.get("/admin/surgeries")
+            ]);
 
-            setStaff(
-                Array.isArray(response.data)
-                    ? response.data
-                    : []
-            );
+            if (results[0].status === "fulfilled") {
+                setStaff(Array.isArray(results[0].value.data) ? results[0].value.data : []);
+            } else {
+                setStaff([]);
+                setError(getErrorMessage(results[0].reason, "Unable to load overview data."));
+            }
 
-        } catch (error) {
+            if (results[1].status === "fulfilled") {
+                setDepartments(Array.isArray(results[1].value.data) ? results[1].value.data : []);
+            }
 
-            console.error("Overview error:", error);
+            if (results[2].status === "fulfilled") {
+                setSurgeries(Array.isArray(results[2].value.data) ? results[2].value.data : []);
+            }
+
+        } catch (err) {
+
+            console.error("Overview error:", err);
+            setError(getErrorMessage(err, "Unable to load overview."));
 
         } finally {
 
@@ -96,13 +114,19 @@ const HospitalOverview = () => {
                     <h2>Hospital Management Overview</h2>
 
                     <p>
-                        Monitor staff distribution and hospital
+                        Monitor staff distribution, departments ({departments.length}), surgeries ({surgeries.length}), and hospital
                         administrative operations.
                     </p>
 
                 </div>
 
             </div>
+
+            {error && (
+                <div className="admin-error">
+                    {error}
+                </div>
+            )}
 
 
             {/* STAFF BY ROLE */}

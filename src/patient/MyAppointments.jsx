@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./patient.css";
 
 const MyAppointments = () => {
@@ -16,6 +16,7 @@ const MyAppointments = () => {
 
     const [appointments, setAppointments] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [message, setMessage] = useState("");
     const [error, setError] = useState("");
 
     useEffect(() => {
@@ -45,11 +46,34 @@ const MyAppointments = () => {
             );
 
             setError(
-                err.response?.data ||
-                "Unable to load appointments."
+                getErrorMessage(err, "Unable to load appointments.")
             );
         } finally {
             setLoading(false);
+        }
+    };
+
+    const handleVerifyAppointment = async (appointmentId) => {
+        try {
+            setError("");
+            setMessage("");
+            await api.put(`/patient/appointment/${appointmentId}/verify`);
+            setMessage("Appointment verified! Receptionist can now confirm your appointment.");
+            await loadAppointments();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to verify appointment."));
+        }
+    };
+
+    const handleCancelAppointment = async (appointmentId) => {
+        try {
+            setError("");
+            setMessage("");
+            await api.put(`/patient/appointment/${appointmentId}/cancel`);
+            setMessage("Appointment cancelled.");
+            await loadAppointments();
+        } catch (err) {
+            setError(getErrorMessage(err, "Unable to cancel appointment."));
         }
     };
 
@@ -162,7 +186,7 @@ const MyAppointments = () => {
                     className="patient-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -296,54 +320,70 @@ const MyAppointments = () => {
 
                                                 </div>
 
-                                                {/* STATUS */}
-                                                {appointment.verified ? (
+                                                {/* STATUS & PATIENT VERIFICATION */}
+                                                <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                                                    {appointment.patientVerified ? (
+                                                        <span
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                padding: "6px 12px",
+                                                                borderRadius: "20px",
+                                                                background: "#e0f2fe",
+                                                                color: "#0369a1",
+                                                                fontWeight: "600",
+                                                                fontSize: "13px"
+                                                            }}
+                                                        >
+                                                            ✓ Patient Verified
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                padding: "6px 12px",
+                                                                borderRadius: "20px",
+                                                                background: "#fef3c7",
+                                                                color: "#92400e",
+                                                                fontWeight: "600",
+                                                                fontSize: "13px"
+                                                            }}
+                                                        >
+                                                            ⚠ Verification Needed
+                                                        </span>
+                                                    )}
 
-                                                    <span
-                                                        style={{
-                                                            display:
-                                                                "inline-flex",
-                                                            alignItems:
-                                                                "center",
-                                                            padding:
-                                                                "8px 14px",
-                                                            borderRadius:
-                                                                "20px",
-                                                            background:
-                                                                "#e8f7ee",
-                                                            color:
-                                                                "#16834b",
-                                                            fontWeight:
-                                                                "600"
-                                                        }}
-                                                    >
-                                                        ✓ Completed
-                                                    </span>
-
-                                                ) : (
-
-                                                    <span
-                                                        style={{
-                                                            display:
-                                                                "inline-flex",
-                                                            alignItems:
-                                                                "center",
-                                                            padding:
-                                                                "8px 14px",
-                                                            borderRadius:
-                                                                "20px",
-                                                            background:
-                                                                "#fff7e6",
-                                                            color:
-                                                                "#b76e00",
-                                                            fontWeight:
-                                                                "600"
-                                                        }}
-                                                    >
-                                                        ⏳ Upcoming
-                                                    </span>
-
-                                                )}
+                                                    {appointment.verified ? (
+                                                        <span
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                padding: "8px 14px",
+                                                                borderRadius: "20px",
+                                                                background: "#e8f7ee",
+                                                                color: "#16834b",
+                                                                fontWeight: "600"
+                                                            }}
+                                                        >
+                                                            ✓ Completed
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            style={{
+                                                                display: "inline-flex",
+                                                                alignItems: "center",
+                                                                padding: "8px 14px",
+                                                                borderRadius: "20px",
+                                                                background: "#fff7e6",
+                                                                color: "#b76e00",
+                                                                fontWeight: "600"
+                                                            }}
+                                                        >
+                                                            {appointment.status || "PENDING"}
+                                                        </span>
+                                                    )}
+                                                </div>
 
                                             </div>
 
@@ -527,6 +567,36 @@ const MyAppointments = () => {
                                                     appointment.
                                                 </div>
 
+                                            )}
+
+                                            {!appointment.verified &&
+                                                !["COMPLETED", "CANCELLED", "NO_SHOW"].includes(
+                                                    String(appointment.status || "").toUpperCase()
+                                                ) && (
+                                                    <div style={{ marginTop: "14px", display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+                                                        {!appointment.patientVerified && (
+                                                            <button
+                                                                type="button"
+                                                                className="patient-primary-btn"
+                                                                onClick={() => handleVerifyAppointment(appointment.id)}
+                                                            >
+                                                                ✓ Verify Appointment
+                                                            </button>
+                                                        )}
+                                                        <button
+                                                            type="button"
+                                                            className="patient-secondary-btn"
+                                                            onClick={() => handleCancelAppointment(appointment.id)}
+                                                        >
+                                                            Cancel Appointment
+                                                        </button>
+                                                    </div>
+                                                )}
+
+                                            {message && (
+                                                <p style={{ marginTop: "10px", color: "#15803d", fontSize: "13px" }}>
+                                                    {message}
+                                                </p>
                                             )}
 
                                         </div>

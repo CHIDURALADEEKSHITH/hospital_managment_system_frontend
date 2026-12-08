@@ -22,12 +22,31 @@ export const AuthProvider = ({ children }) => {
         const userData = {
             userId: loginData.userId,
             name: loginData.name,
-            role: loginData.role
+            role: loginData.role,
+            uhid: loginData.uhid || null,
+            email: loginData.email || null
         };
 
         localStorage.setItem("user", JSON.stringify(userData));
 
         setUser(userData);
+    };
+
+    const updateUser = (updates = {}) => {
+        if (updates.token) {
+            localStorage.setItem("token", updates.token);
+        }
+        setUser((prev) => {
+            if (!prev) return prev;
+            const updated = {
+                ...prev,
+                ...(updates.name !== undefined ? { name: updates.name } : {}),
+                ...(updates.email !== undefined ? { email: updates.email } : {}),
+                ...(updates.uhid !== undefined ? { uhid: updates.uhid } : {})
+            };
+            localStorage.setItem("user", JSON.stringify(updated));
+            return updated;
+        });
     };
 
     const logout = () => {
@@ -42,6 +61,7 @@ export const AuthProvider = ({ children }) => {
                 user,
                 login,
                 logout,
+                updateUser,
                 isLoggedIn: !!user
             }}
         >

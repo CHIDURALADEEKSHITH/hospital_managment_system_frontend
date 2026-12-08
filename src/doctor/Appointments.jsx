@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./doctor.css";
 
 const Appointments = () => {
@@ -62,8 +62,7 @@ const Appointments = () => {
             );
 
             setError(
-                err.response?.data ||
-                "Unable to load appointments."
+                getErrorMessage(err, "Unable to load appointments.")
             );
 
         } finally {

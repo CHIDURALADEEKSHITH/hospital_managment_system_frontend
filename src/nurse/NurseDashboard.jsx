@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getLocalDateString } from "../services/api";
 import "./nurse.css";
 
 const NurseDashboard = () => {
@@ -12,18 +12,33 @@ const NurseDashboard = () => {
     const nurseId = user.userId;
 
     const [patients, setPatients] = useState([]);
+    const [appointments, setAppointments] = useState([]);
+    const [admissions, setAdmissions] = useState([]);
+    const [surgeries, setSurgeries] = useState([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        loadPatients();
-    }, []);
+        if (nurseId) {
+            loadDashboardData();
+        }
+    }, [nurseId]);
 
-    const loadPatients = async () => {
+    const loadDashboardData = async () => {
         try {
-            const response = await api.get(`/nurse/${nurseId}/patients`);
-            setPatients(response.data || []);
+            setLoading(true);
+            const [patRes, apptRes, admRes, surgRes] = await Promise.allSettled([
+                api.get(`/nurse/${nurseId}/patients`),
+                api.get("/nurse/appointments"),
+                api.get(`/nurse/${nurseId}/admitted-patients`),
+                api.get("/nurse/surgeries")
+            ]);
+
+            setPatients(patRes.status === "fulfilled" && Array.isArray(patRes.value.data) ? patRes.value.data : []);
+            setAppointments(apptRes.status === "fulfilled" && Array.isArray(apptRes.value.data) ? apptRes.value.data : []);
+            setAdmissions(admRes.status === "fulfilled" && Array.isArray(admRes.value.data) ? admRes.value.data : []);
+            setSurgeries(surgRes.status === "fulfilled" && Array.isArray(surgRes.value.data) ? surgRes.value.data : []);
         } catch (error) {
-            console.error("Unable to load patients", error);
+            console.error("Unable to load dashboard", error);
             setPatients([]);
         } finally {
             setLoading(false);
@@ -35,11 +50,11 @@ const NurseDashboard = () => {
         navigate("/", { replace: true });
     };
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = getLocalDateString();
 
-    const todayPatients = patients.filter((patient) => {
-        const date = patient.appointmentDate || patient.date;
-        return date && date.startsWith(today);
+    const todayAppointments = appointments.filter((appt) => {
+        const date = appt.appointmentDate;
+        return date && String(date).startsWith(today);
     });
 
     return (
@@ -77,10 +92,15 @@ const NurseDashboard = () => {
                         <span>📝</span>
                         Nursing Notes
                     </button>
+
+                    <button onClick={() => navigate("/nurse/profile")}>
+                        <span>👤</span>
+                        My Profile
+                    </button>
                 </nav>
 
                 <button className="nurse-logout" onClick={logout}>
-                    ⇥ Logout
+                    Logout
                 </button>
             </aside>
 
@@ -117,18 +137,16 @@ const NurseDashboard = () => {
                     <div className="nurse-stat-card">
                         <div className="stat-icon green">♥</div>
                         <div>
-                            <span>Today's Patients</span>
-                            <strong>{todayPatients.length}</strong>
+                            <span>Today's Appointments</span>
+                            <strong>{todayAppointments.length}</strong>
                         </div>
                     </div>
 
                     <div className="nurse-stat-card">
-                        <div className="stat-icon orange">📝</div>
+                        <div className="stat-icon orange">🏥</div>
                         <div>
-                            <span>Vitals Pending</span>
-                            <strong>
-                                {patients.filter((p) => !p.vitalsCompleted).length}
-                            </strong>
+                            <span>Admitted Patients (IPD)</span>
+                            <strong>{admissions.length}</strong>
                         </div>
                     </div>
 
@@ -173,6 +191,99 @@ const NurseDashboard = () => {
                         </button>
 
                     </div>
+                </section>
+
+                <section className="nurse-section">
+                    <div className="section-heading">
+                        <div>
+                            <h2>Appointment Verification & Vitals Queue ({appointments.length})</h2>
+                            <p>Vitals can be entered only after patient verification and receptionist confirmation</p>
+                        </div>
+
+                        <button
+                            className="view-all-btn"
+                            onClick={() => navigate("/nurse/vitals")}
+                        >
+                            Open Vitals
+                        </button>
+                    </div>
+
+                    {loading ? (
+                        <div className="nurse-empty">Loading appointments...</div>
+                    ) : appointments.length === 0 ? (
+                        <div className="nurse-empty">No appointments found.</div>
+                    ) : (
+                        <div className="nurse-table-container">
+                            <table className="nurse-table">
+                                <thead>
+                                    <tr>
+                                        <th>Appointment</th>
+                                        <th>Patient</th>
+                                        <th>Date & Time</th>
+                                        <th>Verification Status</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {appointments.slice(0, 10).map((appt) => {
+                                        const st = String(appt.status || "PENDING").toUpperCase();
+                                        const readyForVitals =
+                                            Boolean(appt.patientVerified) &&
+                                            (st === "CONFIRMED" || st === "CHECKED_IN");
+
+                                        let verificationLabel = "Appointment verification has done";
+                                        let badgeStyle = { background: "#eaf8f1", color: "#16804d" };
+
+                                        if (!appt.patientVerified) {
+                                            verificationLabel = "Appointment verification not done";
+                                            badgeStyle = { background: "#fff0f1", color: "#c23b4d" };
+                                        } else if (st === "PENDING") {
+                                            verificationLabel = "Patient verified — Awaiting Receptionist confirm";
+                                            badgeStyle = { background: "#fff6df", color: "#a66a00" };
+                                        } else if (st === "COMPLETED") {
+                                            verificationLabel = "Appointment verification has done (Completed)";
+                                            badgeStyle = { background: "#eef2f5", color: "#475569" };
+                                        } else if (st === "CANCELLED" || st === "NO_SHOW") {
+                                            verificationLabel = `Closed (${st})`;
+                                            badgeStyle = { background: "#fff0f1", color: "#c23b4d" };
+                                        }
+
+                                        return (
+                                            <tr key={appt.id}>
+                                                <td><strong>{appt.appointmentId || `#${appt.id}`}</strong></td>
+                                                <td>{appt.patient?.fullName || `Patient ${appt.patient?.id || "-"}`}</td>
+                                                <td>{appt.appointmentDate || "-"} {appt.appointmentTime || ""}</td>
+                                                <td>
+                                                    <span className="status-badge" style={badgeStyle}>
+                                                        {verificationLabel}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    {readyForVitals ? (
+                                                        <button
+                                                            type="button"
+                                                            className="view-all-btn"
+                                                            onClick={() =>
+                                                                navigate(
+                                                                    `/nurse/vitals?patientId=${appt.patient?.id}&appointmentId=${appt.id}`
+                                                                )
+                                                            }
+                                                        >
+                                                            Record Vitals
+                                                        </button>
+                                                    ) : (
+                                                        <span style={{ fontSize: "12px", color: "#64748b" }}>
+                                                            Locked
+                                                        </span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
                 </section>
 
                 <section className="nurse-section">
@@ -247,6 +358,96 @@ const NurseDashboard = () => {
                     )}
 
                 </section>
+
+                <section className="nurse-section">
+                    <div className="section-heading">
+                        <div>
+                            <h2>Admitted Inpatients ({admissions.length})</h2>
+                            <p>Patients admitted in wards requiring ongoing care</p>
+                        </div>
+                    </div>
+
+                    {admissions.length === 0 ? (
+                        <div className="nurse-empty">
+                            No active admitted patients currently.
+                        </div>
+                    ) : (
+                        <div className="nurse-table-container">
+                            <table className="nurse-table">
+                                <thead>
+                                    <tr>
+                                        <th>Admission ID</th>
+                                        <th>Patient</th>
+                                        <th>Ward / Bed</th>
+                                        <th>Doctor</th>
+                                        <th>Assigned Nurse</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {admissions.map((adm) => (
+                                        <tr key={adm.id}>
+                                            <td><strong>#{adm.id}</strong></td>
+                                            <td>{adm.patient?.fullName || `Patient ${adm.patient?.id}`}</td>
+                                            <td>
+                                                {adm.bed
+                                                    ? `${adm.bed.wardName || "-"} / ${adm.bed.roomNumber || "-"}-${adm.bed.bedNumber || "-"}`
+                                                    : adm.wardName || "Bed Pending"}
+                                            </td>
+                                            <td>{adm.doctor?.fullName || "-"}</td>
+                                            <td>{adm.assignedNurse?.fullName || "Unassigned"}</td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="view-all-btn"
+                                                    onClick={() => navigate(`/nurse/notes?patientId=${adm.patient?.id}`)}
+                                                >
+                                                    Add Note
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+
+                {surgeries.length > 0 && (
+                    <section className="nurse-section">
+                        <div className="section-heading">
+                            <div>
+                                <h2>Upcoming / Active Surgeries ({surgeries.length})</h2>
+                                <p>Pre-op and post-op surgical patients</p>
+                            </div>
+                        </div>
+
+                        <div className="nurse-table-container">
+                            <table className="nurse-table">
+                                <thead>
+                                    <tr>
+                                        <th>Patient</th>
+                                        <th>Surgery</th>
+                                        <th>Schedule</th>
+                                        <th>OT Room</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {surgeries.slice(0, 6).map((s) => (
+                                        <tr key={s.id}>
+                                            <td><strong>{s.patient?.fullName || "-"}</strong></td>
+                                            <td>{s.surgeryName}</td>
+                                            <td>{s.scheduledDate ? `${s.scheduledDate} ${s.scheduledTime || ""}` : "Pending Schedule"}</td>
+                                            <td>{s.operationTheater || "-"}</td>
+                                            <td><span className="status-badge">{s.status}</span></td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
 
             </main>
         </div>

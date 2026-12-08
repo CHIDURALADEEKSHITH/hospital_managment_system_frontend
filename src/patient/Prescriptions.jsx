@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api from "../services/api";
@@ -134,7 +134,7 @@ const Prescriptions = () => {
                     className="patient-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -201,7 +201,8 @@ const Prescriptions = () => {
 
                                                 <span>
                                                     Doctor:{" "}
-                                                    {prescription.doctorName ||
+                                                    {prescription.doctor?.fullName ||
+                                                        prescription.doctorName ||
                                                         "Doctor"}
                                                 </span>
                                             </div>

@@ -7,7 +7,7 @@ import Footer from "../common/Footer";
 import Loading from "../common/Loading";
 
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 
 import "./receptionist.css";
 
@@ -68,8 +68,7 @@ const ReceptionistDashboard = () => {
             } else {
 
                 setError(
-                    err.response?.data ||
-                    "Unable to load appointments."
+                    getErrorMessage(err, "Unable to load appointments.")
                 );
             }
 
@@ -458,6 +457,36 @@ const ReceptionistDashboard = () => {
 
                                     <p>
                                         Manage patient admissions
+                                    </p>
+                                </div>
+
+                                <span className="action-arrow">
+                                    →
+                                </span>
+
+                            </button>
+
+                            {/* DISCHARGE */}
+                            <button
+                                className="reception-action-card"
+                                onClick={() =>
+                                    goTo(
+                                        "/receptionist/discharge"
+                                    )
+                                }
+                            >
+
+                                <div className="action-icon admission">
+                                    🚪
+                                </div>
+
+                                <div className="action-content">
+                                    <h3>
+                                        Discharge Desk
+                                    </h3>
+
+                                    <p>
+                                        Complete cleared inpatient discharges
                                     </p>
                                 </div>
 

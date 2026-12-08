@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import "./receptionist.css";
 
 const Appointments = () => {
@@ -55,8 +55,7 @@ const Appointments = () => {
             console.error("Error loading appointments:", err);
 
             setError(
-                err.response?.data ||
-                "Unable to load appointments."
+                getErrorMessage(err, "Unable to load appointments.")
             );
 
         } finally {
@@ -70,6 +69,20 @@ const Appointments = () => {
     // =========================================================
 
     const updateStatus = async (appointmentId, status) => {
+
+        if (status === "CANCELLED") {
+            const ok = window.confirm(
+                "Are you sure you want to CANCEL this appointment? Cancelled appointments cannot be confirmed or used for vitals."
+            );
+            if (!ok) return;
+        }
+
+        if (status === "NO_SHOW") {
+            const ok = window.confirm(
+                "Mark this appointment as NO-SHOW?"
+            );
+            if (!ok) return;
+        }
 
         setMessage("");
         setError("");
@@ -137,8 +150,7 @@ const Appointments = () => {
             console.error("Error updating appointment:", err);
 
             setError(
-                err.response?.data ||
-                "Unable to update appointment status."
+                getErrorMessage(err, "Unable to update appointment status.")
             );
         }
     };
@@ -178,6 +190,15 @@ const Appointments = () => {
         return status
             .replaceAll("_", " ")
             .toUpperCase();
+    };
+
+    const getStatusStyle = (status) => {
+        const s = String(status || "PENDING").toUpperCase();
+        if (s === "CONFIRMED") return { background: "#dcfce7", color: "#15803d" };
+        if (s === "CHECKED_IN") return { background: "#dbeafe", color: "#1d4ed8" };
+        if (s === "COMPLETED") return { background: "#f1f5f9", color: "#475569" };
+        if (s === "CANCELLED" || s === "NO_SHOW") return { background: "#fee2e2", color: "#b91c1c" };
+        return { background: "#fef3c7", color: "#92400e" };
     };
 
     // =========================================================
@@ -287,11 +308,31 @@ const Appointments = () => {
 
                     <button
                         onClick={() =>
+                            navigate("/receptionist/discharge")
+                        }
+                    >
+                        <span>🚪</span>
+                        Discharge
+                    </button>
+
+
+                    <button
+                        onClick={() =>
                             navigate("/receptionist/billing")
                         }
                     >
                         <span>💳</span>
                         Billing
+                    </button>
+
+
+                    <button
+                        onClick={() =>
+                            navigate("/receptionist/profile")
+                        }
+                    >
+                        <span>👤</span>
+                        My Profile
                     </button>
 
                 </nav>
@@ -305,7 +346,7 @@ const Appointments = () => {
                     className="receptionist-logout"
                     onClick={logout}
                 >
-                    ⇥ Logout
+                    Logout
                 </button>
 
             </aside>
@@ -497,6 +538,10 @@ const Appointments = () => {
                                         </th>
 
                                         <th>
+                                            Verification
+                                        </th>
+
+                                        <th>
                                             Status
                                         </th>
 
@@ -623,6 +668,28 @@ const Appointments = () => {
 
 
                                                 {/* =================================================
+                                                    PATIENT VERIFICATION
+                                                ================================================= */}
+
+                                                <td>
+                                                    {appointment.patientVerified ? (
+                                                        <span
+                                                            className="receptionist-status"
+                                                            style={{ background: "#e0f2fe", color: "#0369a1" }}
+                                                        >
+                                                            ✓ Patient Verified
+                                                        </span>
+                                                    ) : (
+                                                        <span
+                                                            className="receptionist-status"
+                                                            style={{ background: "#fef3c7", color: "#92400e" }}
+                                                        >
+                                                            ⏳ Awaiting Verify
+                                                        </span>
+                                                    )}
+                                                </td>
+
+                                                {/* =================================================
                                                     STATUS
                                                 ================================================= */}
 
@@ -630,6 +697,7 @@ const Appointments = () => {
 
                                                     <span
                                                         className="receptionist-status"
+                                                        style={getStatusStyle(appointment.status)}
                                                     >
 
                                                         {
@@ -653,7 +721,7 @@ const Appointments = () => {
                                                         className="appointment-actions"
                                                     >
 
-                                                        {/* CONFIRM */}
+                                                        {/* CONFIRM (requires Patient Verification first) */}
 
                                                         {String(
                                                             appointment.status ||
@@ -663,6 +731,16 @@ const Appointments = () => {
 
                                                             <button
                                                                 className="receptionist-small-btn green"
+                                                                disabled={!appointment.patientVerified}
+                                                                title={
+                                                                    appointment.patientVerified
+                                                                        ? "Confirm appointment"
+                                                                        : "Patient must verify appointment before confirming"
+                                                                }
+                                                                style={{
+                                                                    opacity: appointment.patientVerified ? 1 : 0.5,
+                                                                    cursor: appointment.patientVerified ? "pointer" : "not-allowed"
+                                                                }}
                                                                 onClick={() =>
                                                                     updateStatus(
                                                                         appointment.id,
@@ -670,26 +748,19 @@ const Appointments = () => {
                                                                     )
                                                                 }
                                                             >
-                                                                Confirm
+                                                                {appointment.patientVerified ? "Confirm" : "Needs Verify"}
                                                             </button>
 
                                                         )}
 
 
-                                                        {/* CHECK-IN */}
+                                                        {/* CHECK-IN (requires Confirmation first) */}
 
-                                                        {(
-                                                            String(
-                                                                appointment.status ||
-                                                                ""
-                                                            ).toUpperCase() ===
-                                                                "CONFIRMED" ||
-                                                            String(
-                                                                appointment.status ||
-                                                                ""
-                                                            ).toUpperCase() ===
-                                                                "PENDING"
-                                                        ) && (
+                                                        {String(
+                                                            appointment.status ||
+                                                            ""
+                                                        ).toUpperCase() ===
+                                                            "CONFIRMED" && (
 
                                                             <button
                                                                 className="receptionist-small-btn blue"

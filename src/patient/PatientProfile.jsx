@@ -1,8 +1,8 @@
-
+﻿
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import { formatDate } from "../utils/formatters";
 import "./patient.css";
 
@@ -16,7 +16,7 @@ const emptyForm = {
 
 const PatientProfile = () => {
     const navigate = useNavigate();
-    const { user, logout } = useAuth();
+    const { user, logout, updateUser } = useAuth();
 
     const [patient, setPatient] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -134,24 +134,18 @@ const PatientProfile = () => {
                 id: response.data.userId ?? previous?.id,
             }));
 
+            updateUser({
+                token: response.data.token,
+                name: response.data.fullName,
+                email: response.data.email
+            });
+
             setEditing(false);
             setForm(emptyForm);
             setSuccess("Profile updated successfully.");
-
-            if (
-                response.data.email &&
-                response.data.email !== user?.email
-            ) {
-                setSuccess(
-                    "Email updated. Please log in again using your new email address."
-                );
-            }
         } catch (err) {
-            const data = err.response?.data;
             setError(
-                typeof data === "string"
-                    ? data
-                    : data?.message || "Unable to update your profile."
+                getErrorMessage(err, "Unable to update your profile.")
             );
         } finally {
             setSaving(false);
@@ -208,7 +202,7 @@ const PatientProfile = () => {
                 </nav>
 
                 <button className="patient-logout" onClick={handleLogout}>
-                    ⇥ Logout
+                    Logout
                 </button>
             </aside>
 

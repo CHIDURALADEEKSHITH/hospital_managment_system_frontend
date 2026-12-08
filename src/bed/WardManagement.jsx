@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../services/api";
+import api, { getErrorMessage } from "../services/api";
 import BedSidebar from "./BedSidebar";
 import "./bed.css";
 
@@ -21,13 +21,15 @@ const WardManagement = () => {
         try {
             setLoading(true);
 
-            const [wardResponse, bedResponse] = await Promise.all([
+            const [wardResponse, bedResponse, roomResponse] = await Promise.all([
                 api.get("/bed/wards"),
-                api.get("/bed/beds")
+                api.get("/bed/beds"),
+                api.get("/bed/rooms")
             ]);
 
             const wardNames = wardResponse.data || [];
             const beds = bedResponse.data || [];
+            const rooms = Array.isArray(roomResponse.data) ? roomResponse.data : [];
 
             const wardMap = {};
 
@@ -40,6 +42,23 @@ const WardManagement = () => {
                     availableBeds: 0,
                     occupiedBeds: 0
                 };
+            });
+
+            // Count rooms from Room entity even before beds exist
+            rooms.forEach((room) => {
+                const name = room.wardName || "Unassigned Ward";
+                if (!wardMap[name]) {
+                    wardMap[name] = {
+                        name,
+                        rooms: new Set(),
+                        totalBeds: 0,
+                        availableBeds: 0,
+                        occupiedBeds: 0
+                    };
+                }
+                if (room.roomNumber) {
+                    wardMap[name].rooms.add(room.roomNumber);
+                }
             });
 
             // Add bed information to corresponding wards
@@ -111,11 +130,7 @@ const WardManagement = () => {
             await loadWards();
 
         } catch (err) {
-            setError(
-                err.response?.data?.message ||
-                err.response?.data ||
-                "Unable to add ward."
-            );
+            setError(getErrorMessage(err, "Unable to add ward."));
         }
     };
 

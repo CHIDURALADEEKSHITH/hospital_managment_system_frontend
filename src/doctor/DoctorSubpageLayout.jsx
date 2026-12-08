@@ -7,9 +7,11 @@ const doctorNavigation = [
     { label: "My Profile", icon: "👨‍⚕️", path: "/doctor/profile" },
     { label: "Availability", icon: "🕐", path: "/doctor/availability" },
     { label: "Appointments", icon: "📅", path: "/doctor/appointments" },
-    { label: "Patients", icon: "🧑", path: "/doctor/appointments" },
+    { label: "Consultation", icon: "🩺", path: "/doctor/consultation" },
     { label: "Prescriptions", icon: "💊", path: "/doctor/prescriptions" },
     { label: "Lab Orders", icon: "🔬", path: "/doctor/lab-orders" },
+    { label: "Surgeries", icon: "🏥", path: "/doctor/surgeries" },
+    { label: "Admissions", icon: "🛏️", path: "/doctor/admissions" },
     { label: "Discharge Summary", icon: "📄", path: "/doctor/discharge" }
 ];
 
